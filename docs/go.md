@@ -21,6 +21,7 @@ Conventions for this file: module path is `github.com/KarpelesLab/<repo>` unless
 | ML-DSA / SLH-DSA signatures | [`mldsa`](#mldsa), [`slhdsa`](#slhdsa) |
 | Sign Windows .exe/.dll in pure Go | [`authenticode`](#authenticode), [`gosigner`](#gosigner) |
 | HSM (YubiHSM2, IDPrime smart cards) or TPM keys | [`hsm`](#hsm), [`tpmlib`](#tpmlib) |
+| Verify an SGX enclave's attested TLS certificate | [`echeck`](#echeck) |
 | Hash algorithm chosen by name (PHP `hash()` compatible) | [`anyhash`](#anyhash) |
 | Threshold ECDSA/EdDSA signatures | [`tss-lib`](#tss-lib) (archived; new code should use Rust [`tsslib-rs`](rust/blockchain.md#tsslib-rs)) |
 | Crypto addresses / tx signing for many chains | [`outscript`](#outscript) |
@@ -345,6 +346,24 @@ It signs with ECDSA, EdDSA or RSA, and stores certificates.
 
 Uses a local TPM for ECDSA signing, ECDH, hardware RNG and attestation, and creates BottleFmt ID cards and keychains.
 
+### echeck
+**Repo:** https://github.com/KarpelesLab/echeck · **Module:** `github.com/KarpelesLab/echeck` · **License:** MIT · **Version:** v0.1.3
+
+Verifies Intel SGX remote attestation carried in an X.509 certificate (RA-TLS style). It extracts the SGX ECDSA (DCAP) quote v3 from extension OID `1.3.6.1.4.1.311.105.1` and checks the whole chain: the certificate's public-key hash matches the quote's report data, the quote signature verifies with the attestation key, the Quoting Enclave report binds that key, and the PCK certificate chain leads to Intel's SGX Root CA, which is embedded (`echeck.GetIntelSGXCertPool()`). The Go package uses only the standard library. The same repo has a C library and an `echeck` CLI (CMake, OpenSSL) with `--mrenclave`/`--mrsigner` checks and a `-r` key=value output.
+
+```go
+quote, err := echeck.ExtractQuote(cert) // cert is the peer's *x509.Certificate
+if err != nil { return err }
+if err := echeck.VerifyQuote(cert, quote); err != nil { return err }
+// VerifyQuote does not check enclave identity: pin it yourself.
+if !quote.VerifyMeasurements(expectedMREnclave, nil) { // 32 bytes each; nil skips that check
+    return errors.New("unexpected enclave")
+}
+info := quote.GetQuoteInfo() // MREnclave, MRSigner, ISVProdID, ISVSVN, ReportData
+```
+
+**Gotchas:** verification is fully offline by design: it never contacts Intel or a PCCS, so the client does not reveal which server it is checking (it was built for a privacy VPN). As a result it does no revocation or TCB-status checking (no PCK CRLs, TCB info or QE identity collateral), and a quote from a revoked or out-of-date platform still passes. Do not add an online check unless that privacy property does not matter to you. Only quote v3 (SGX ECDSA) is supported, not EPID/IAS or TDX quotes. In a TLS client, run the check in `VerifyPeerCertificate`/`VerifyConnection` with `InsecureSkipVerify`, since these certificates are self-signed by the enclave.
+
 ### anyhash
 **Repo:** https://github.com/KarpelesLab/anyhash · **Module:** `github.com/KarpelesLab/anyhash` · **License:** MIT · stdlib only
 
@@ -581,7 +600,7 @@ out, err := img.Pack(map[string][]byte{"rootfs": newRootfs})
 - **streamdeck** (MIT): Elgato/Corsair Stream Deck control without the vendor software. No cgo, Linux only.
 - **hid** (MIT, **archived**): a pure-Go HID driver with no dependencies. Linux 386/amd64 only. For new code in Rust, use [`rawusb`](rust/ui-hardware.md#rawusb) (its `hid` feature).
 - **pixoo64** (MIT): sends images and commands to a Divoom Pixoo64 over the LAN, by IP address.
-- **intel-dcapd** (https://github.com/KarpelesLab/intel-dcapd): a single-binary replacement, written in Go, for Intel's SGX DCAP PCCS caching service. Unofficial. Install with `make install` and an Intel API key.
+- **intel-dcapd** (https://github.com/KarpelesLab/intel-dcapd): a single-binary replacement, written in Go, for Intel's SGX DCAP PCCS caching service. Unofficial. Install with `make install` and an Intel API key. To verify SGX quotes on the client side, see [`echeck`](#echeck).
 - `usbmagic` is Rust and `selecard` is Python; see their repos. `odock` (renamed from `odeck`) is an open-hardware USB-C deck: a KiCad 10 project generated from Python scripts, 10 Gbps upstream with DisplayPort, 140 W pass-through charging, SD, 2.5 GbE and an RP2350 status display, with a USB4 version planned; board routing is in progress and nothing has been built yet (https://github.com/KarpelesLab/odock). `multivolt` is open hardware of the same kind: a USB-C PD breadboard power supply (two jumper-selected 1.2-5 V rails, latching overcurrent protection) and a 4-channel DIP level translator, KiCad 10 generated from Python, ready for JLCPCB but not yet fabricated (https://github.com/KarpelesLab/multivolt).
 
 ## Go utilities

@@ -7,7 +7,7 @@ Before depending on a Rust crate, check its section for the exact crate name (it
 ## Overview
 
 - [Rust ecosystem overview](docs/rust/README.md): conventions (crate names, crates.io vs git, features, maturity) and how the Rust crates depend on each other
-- [Go packages](docs/go.md): all KarpelesLab Go modules by category (runtimes, cloud, networking, crypto, blockchain, filesystems, media, parsers, i18n, hardware incl. car-navigation firmware, utilities), with a fuller section on the portablesql psql toolkit (MySQL/PostgreSQL/SQLite)
+- [Go packages](docs/go.md): all KarpelesLab Go modules by category (runtimes, cloud, networking, crypto incl. SGX attestation (echeck), blockchain, filesystems, media, parsers, i18n, hardware incl. car-navigation firmware, utilities), with a fuller section on the portablesql psql toolkit (MySQL/PostgreSQL/SQLite)
 - [Frontend packages](docs/frontend.md): KLB platform client libraries (klbfw JS client and React/Vue/i18next add-ons, klbfw-describe, login modules, vuetemplate, Rust/Swift/Flutter clients); API docs live in https://github.com/KarpelesLab/integration-docs
 
 ## Rust: cryptography, TLS & networking

@@ -150,6 +150,7 @@ Secure implementations for authentication, HSM, and post-quantum cryptography.
 - **[anyhash](https://github.com/KarpelesLab/anyhash)** - 60 hash algorithms selected by name, with cloneable state
 - **[tmpsecfile](https://github.com/KarpelesLab/tmpsecfile)** - Anonymous, encrypted-at-rest temporary files for Go
 - **[tpmlib](https://github.com/KarpelesLab/tpmlib)** - TPM (Trusted Platform Module) support
+- **[echeck](https://github.com/KarpelesLab/echeck)** - Intel SGX attestation checker (C library/CLI and Go): verifies the DCAP quote embedded in an X.509 certificate up to Intel's root CA
 - **[vncpasswd](https://github.com/KarpelesLab/vncpasswd)** - VNC password encryption/decryption
 
 **Hardware security research**
