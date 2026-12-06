@@ -11,6 +11,8 @@ A foreign-code-free security and networking stack. It is rooted in **`purecrypto
 
 HTTP/2 HPACK, HTTP/3 QPACK and all compression come from the sibling crate `compcol`.
 
+Two research repos close the page: **`ultimate2026`** (an experimental draft of composite post-quantum schemes, implemented in Rust on `purecrypto`) and **`browser_rnd`** (recovers JavaScript `Math.random()` generator state to show why it must not be used for tokens).
+
 **System packages:** on Gentoo, the [klbtoo](https://github.com/KarpelesLab/klbtoo) overlay packages `dev-libs/purecrypto`, `net-misc/rsurl` and `net-misc/puressh` (`eselect repository add klbtoo git https://github.com/KarpelesLab/klbtoo.git`, then `emaint sync -r klbtoo`). Its `net-misc/puressh` installs the OpenSSH program names and replaces `net-misc/openssh`. puressh also has a signed apt repository for Ubuntu ([below](#puressh)).
 
 ## Quick pick
@@ -29,16 +31,18 @@ HTTP/2 HPACK, HTTP/3 QPACK and all compression come from the sibling crate `comp
 | DNS message parsing/building, zero-copy, `no_std`, DNSSEC, TSIG, UPDATE, zone transfers, zone files | [`dnsbox`](#dnsbox) |
 | End-to-end encrypted messaging over the Spot network | [`spotlib-rs`](#spotlib-rs) |
 | Signed releases plus in-place self-update for a Rust binary | [`rsupd`](#rsupd) |
+| Study composite (hybrid) post-quantum signatures/KEMs, or get test vectors for them (experimental) | [`ultimate2026`](#ultimate2026) |
+| Check whether captured `Math.random()` output can be predicted (which JS engine, past and future values) | [`browser_rnd`](#browser_rnd) |
 
 ## purecrypto
 
-**Repo:** https://github.com/KarpelesLab/purecrypto · **Crate:** `purecrypto` (crates.io `0.10.6`, MSRV 1.95) · **License:** MIT · **Status:** usable, pre-1.0, broad test coverage (the full Wycheproof suite, NIST ACVP vectors, OpenSSL 3.5 interop). No third-party human audit, not FIPS validated.
+**Repo:** https://github.com/KarpelesLab/purecrypto · **Crate:** `purecrypto` (crates.io `0.10.7`, MSRV 1.95) · **License:** MIT · **Status:** usable, pre-1.0, broad test coverage (the full Wycheproof suite, NIST ACVP vectors, OpenSSL 3.5 interop). No third-party human audit, not FIPS validated.
 
 A cryptography toolkit written entirely in Rust, with no C, no assembly and no third-party crypto crates. It covers constant-time primitives, bignum, RSA/EC/PQC, ASN.1/DER, X.509, TLS 1.2/1.3, DTLS 1.2/1.3 and QUIC v1. The core is `#![no_std]`, every module has its own feature gate, and library code does not use `unsafe` (it is allowed only in the `ffi` feature). The TLS engine is **sans-I/O**: you feed and pop bytes yourself. It also ships a C ABI (which also builds for WASM) and an OpenSSL-style `purecrypto` CLI.
 
 **Use it when:**
 - You need crypto without C or `*-sys` crates, including on embedded, WASM, or libc-free targets.
-- You need post-quantum algorithms: ML-KEM, ML-DSA, SLH-DSA, Falcon, LMS/XMSS, or the X25519MLKEM768 TLS group.
+- You need post-quantum algorithms: ML-KEM, ML-DSA, SLH-DSA, Falcon, LMS/XMSS, the X25519MLKEM768 TLS group, or (opt-in since 0.10.7) the NIST alternates and additional-signature candidates: Classic McEliece, FrodoKEM, NTRU/NTRU Prime, BIKE, HQC, MAYO, CROSS, FAEST, SQIsign, UOV, QR-UOV, SNOVA, MQOM, SDitH, and CSIDH.
 - You want one dependency that covers primitives, X.509 and TLS together.
 
 **Don't use it when / limits:**
@@ -63,11 +67,11 @@ purecrypto = "0.10"
   - Encodings and certificates: `der`, `x509`, `pkcs12`, `jose`.
   - Protocols: `tls`, `dtls`.
   - Post-quantum and newer schemes: `mlkem`, `mldsa`, `slhdsa`, `lms`, `xmss`, `ascon`, `aez`.
-- Opt-in features: `quic`, `hpke`, `ech`, `falcon`, `bls`, `bn254`, `bls12-377`, `bip340`, `ristretto255`, `ec-custom` (arbitrary/custom curves), `legacy-hashes`, `zkp-*`, `hazmat-*`, `dsa`, `legacy-ec`, `legacy-ciphers`, `tls-legacy` (SSLv3/TLS 1.0/1.1, insecure), `ffi` (C ABI), `tokio` / `mio` (async TLS adapters, `tls::tokio::TlsStream`), `wasi-getrandom`.
+- Opt-in features: `quic`, `hpke`, `ech`, `falcon`, `bls`, `bn254`, `bls12-377`, `bip340`, `ristretto255`, `ec-custom` (arbitrary/custom curves), `legacy-hashes`, `zkp-*`, `hazmat-*`, `dsa`, `legacy-ec`, `legacy-ciphers`, `tls-legacy` (SSLv3/TLS 1.0/1.1, insecure), `ffi` (C ABI), `tokio` / `mio` (async TLS adapters, `tls::tokio::TlsStream`), `wasi-getrandom`, and (0.10.7) `ntru`, `ntruprime`, `frodokem`, `mceliece`, `bike`, `hqc`, `csidh`, `mayo`, `cross`, `faest`, `sqisign`, `uov`, `qruov`, `snova`, `mqom`, `sdith`, `gost`.
 - The `*-table` features trade flash for speed (`ed25519-table` is about 115 KB, `p256-table` about 61 KB). Turn them off on flash-constrained targets.
 - TLS: `tls::ConfigBuilder::os_rng()` is a shorthand for using the OS RNG. TLS 1.2 renegotiation follows RFC 5746. Other 0.10 additions include OpenSSL binary curves and Salsa20 / NaCl `secretbox`.
 - `tls::pki::RootCertStore` carries a distrust list (SPKI and certificate SHA-256). `RootCertStore::with_embedded_roots()` applies `cacrt`'s blocklist automatically, so distrusted CAs and intermediates are refused even if a chain reaches a trusted root.
-- 0.10.5 was a security-fix release (QUIC, DTLS, TLS renegotiation and secret wiping); upgrade from earlier 0.10.x. 0.10.6 moved `cert-compression` to `compcol` 0.8. Neither changed the API.
+- 0.10.5 and 0.10.7 were security-fix releases (0.10.5: QUIC, DTLS, TLS renegotiation, secret wiping; 0.10.7: TLS 1.2/1.3 and DTLS session tickets bound to their SNI and CRL store, compressed EC key shares refused in TLS 1.3/ECDHE, QUIC encryption-level checks, ECH abort fixes, exporters refused before the handshake completes); upgrade to 0.10.7. 0.10.6 moved `cert-compression` to `compcol` 0.8. 0.10.7 also added RSA-KEM (RFC 9690) and the RFC 7919 FFDHE groups in TLS 1.3/DTLS 1.3. On master (unreleased): composite ML-DSA (RFC 10073; `mldsa-composite`, default), and the CLI's `genpkey`/`ca init` default EC keys to P-384.
 - `ct` mirrors the `subtle` crate and `zeroize` mirrors the `zeroize` crate, so you can drop both dependencies.
 - The only non-std dependencies are `compcol` (under `cert-compression`), `cacrt` (under `embedded-roots`), and `tokio`/`mio` when those features are enabled.
 
@@ -200,7 +204,7 @@ for ca in cacrt::all() { let _ = ca.subject_der(); }
 
 ## psl2
 
-**Repo:** https://github.com/KarpelesLab/psl2 · **Crate:** `psl2` (crates.io `0.1.41`) · **License:** MIT OR Apache-2.0 (the PSL data is under MPL-2.0) · **Status:** production. CI republishes the crate automatically when the upstream Public Suffix List changes.
+**Repo:** https://github.com/KarpelesLab/psl2 · **Crate:** `psl2` (crates.io `0.1.59`) · **License:** MIT OR Apache-2.0 (the PSL data is under MPL-2.0) · **Status:** production. CI republishes the crate automatically when the upstream Public Suffix List changes.
 
 Mozilla's Public Suffix List as a data trie. It gives you the public suffix, the registrable domain (eTLD+1, i.e. the cookie domain), the subdomain, and whether a suffix is ICANN or PRIVATE. The core is `no_std` and **allocation-free**. There is no `build.rs` or codegen, so it compiles quickly. IDN support is built in through the `idna` crate. It is used by `rsurl`'s cookie jar.
 
@@ -293,7 +297,7 @@ fn main() -> Result<(), puressh::Error> {
 
 ## httpsd
 
-**Repo:** https://github.com/KarpelesLab/httpsd · **Crate:** `httpsd` (crates.io `0.2.0`, MSRV 1.95) · **License:** MIT · **Status:** usable, early 0.x. It is verified against curl for h1, h2 and h3.
+**Repo:** https://github.com/KarpelesLab/httpsd · **Crate:** `httpsd` (crates.io `0.2.1`, MSRV 1.95) · **License:** MIT · **Status:** usable, early 0.x. It is verified against curl for h1, h2 and h3.
 
 An HTTP/1.1, HTTP/2 and HTTP/3 server. It has a sans-I/O protocol core (`proto::H1Conn`) and pluggable runtimes: a thread pool, tokio, or mio. It works as a library (a synchronous `Handler` or `Router`) or as a CLI that serves a directory or a TOML config. Components come from sibling crates:
 - **HTTPS and QUIC:** `purecrypto::tls` and `purecrypto` QUIC.
@@ -410,7 +414,7 @@ let bytes = client.transfer("ftp://ftp.example.com/pub/file")?;
 
 ## pktkit-rs
 
-**Repo:** https://github.com/KarpelesLab/pktkit-rs · **Crate:** `pktkit` (crates.io `0.1.11`, MSRV 1.89) · **License:** MIT · **Status:** active development; the API is not yet stable. Most features are complete, with documented TODOs for `ovpn` (tls-crypt/tls-auth), AF_XDP zero-copy, and macOS `utun`.
+**Repo:** https://github.com/KarpelesLab/pktkit-rs · **Crate:** `pktkit` (crates.io `0.1.12`, MSRV 1.89) · **License:** MIT · **Status:** active development; the API is not yet stable. Most features are complete, with documented TODOs for `ovpn` (tls-crypt/tls-auth), AF_XDP zero-copy, and macOS `utun`.
 
 A zero-copy L2/L3 packet toolkit and a Rust port of Go `pktkit`. `Frame` and `Packet` are `#[repr(transparent)]` wrappers over `[u8]`. It also provides typed L4 views, builders that fill in checksums, L2/L3 hubs, pipes, and synchronous callback forwarding with no async runtime.
 
@@ -438,6 +442,7 @@ pktkit = { version = "0.1", features = ["wg", "slirp"] }   # or "full"
 - Link layer and addressing: `l2adapter` (ARP/NDP), `dhcp`.
 - Testing and debugging: `impair` (link impairment), `pcap`.
 - Host and VM interfaces: `qemu`, `tuntap`, `afpacket`, `xdp`, `afxdp`.
+- `tuntap::Tun::from_fd(fd, cfg)` (0.1.12) adopts a TUN fd created by the OS (Android `VpnService`, iOS Packet Tunnel `utun`); `tuntap` now builds for Android and iOS. `wg` gained per-peer traffic counters, the wall-clock last handshake, and `Handler::next_timer_deadline` so a server can sleep until the next timer.
 - TCP/IP stacks: `vtcp` (TCP engine: CUBIC or BBRv3, RACK-TLP, SACK, AccECN, PLPMTUD, opt-in TCP Fast Open via `Tuning`), `slirp` (NAT to real sockets), `vclient` (dial, listen, DNS, HTTP), `nat` (NAT44/NAT64 plus ALGs).
 - Tunnels: `wg` (WireGuard), `ovpn` (OpenVPN server).
 - `full` enables all of the above.
@@ -538,7 +543,7 @@ fn main() -> Result<(), dnsbox::Error> {
 
 ## spotlib-rs
 
-**Repo:** https://github.com/KarpelesLab/spotlib-rs · **Crates:** `spotlib` (crates.io `0.1.2`) and `spotproto` (crates.io `0.1.2`). `spot-web` holds wasm-bindgen bindings and is unpublished. · **License:** MIT · **Status:** functional and verified against the live Spot network; the API may change.
+**Repo:** https://github.com/KarpelesLab/spotlib-rs · **Crates:** `spotlib` (crates.io `0.1.3`) and `spotproto` (crates.io `0.1.3`). `spot-web` holds wasm-bindgen bindings and is unpublished. · **License:** MIT · **Status:** functional and verified against the live Spot network; the API may change.
 
 A pure-Rust client for the **Spot** end-to-end encrypted messaging network, wire-compatible with Go `spotlib`/`spotproto`. Each client has a keychain and a signed Bottle ID card, and its address is `k.<base64url sha256(pubkey)>`. Messages to `k.` addresses are encrypted for the recipient and signed by the sender, so relays only see ciphertext.
 
@@ -640,3 +645,53 @@ fn main() {
 - The channel defaults to `master`, and it must match how you publish.
 - To detect rebuilds of the same version, add the `build.rs` that `--setup-ci` generates, and pass `.git_tag(env!("RSUPD_GIT_TAG"))` and `.date_tag(rsupd::date_tag_from_unix(env!("RSUPD_BUILD_UNIX")))`.
 - Pass `.auto_restart(false)` to handle the restart yourself.
+
+## ultimate2026
+
+**Repo:** https://github.com/KarpelesLab/ultimate2026 · **Crate:** `u26` in `rust/` (library target `ultimate2026`, binary `u26`; `publish = false`, git only) · **License:** no LICENSE file in the repo; `rust/Cargo.toml` declares MIT · **Status:** experimental draft (spec 0.2, not peer reviewed; the README says not to protect real data with it). The Rust build passes the official vectors except the 19 checks that involve BIKE-L5 (purecrypto implements BIKE spec v5.2, the pinned liboqs v5.1).
+
+U26 is a family of composite public-key schemes built so that the whole survives as long as any one component does: U26-SIG (23 signature schemes, all must verify: RSA-4096, P-521, brainpoolP512r1, Ed448, Ed25519, BIP-340, SM2, GOST, BLS12-381, ML-DSA-87, Falcon-1024, SLH-DSA, FAEST, MAYO, UOV, SNOVA, QR-UOV, MQOM, SDitH, CROSS, SQIsign), U26-ENC (15 KEMs combined, payload under an AES-256 + Camellia-256 + XChaCha20 cascade), U26-DH (7 DH groups plus CSIDH-4096) and a three-message handshake. Keys and signatures are large (signature public key 518.7 KB, 164.2 KB per signature). The repo holds `SPEC.md`, a Python reference, an independent Go implementation (cgo to liboqs/libntruprime), the Rust implementation on [purecrypto](#purecrypto) (pinned to a git revision; everything except the combiners and CSIDH comes from purecrypto), a wasm/JS build, test vectors, and drafts for TLS 1.3, X.509 and SSH profiles.
+
+**Use it when:** you are studying hybrid/composite post-quantum constructions, need test vectors, or want an example of driving most of purecrypto's PQ algorithms.
+**Don't use it when / limits:** anything in production. Python and Go are not constant time; Rust is, except SQIsign signing and some key generation/loading paths.
+
+**Install / run:**
+```sh
+git clone https://github.com/KarpelesLab/ultimate2026 && cd ultimate2026/rust
+cargo build --release
+./target/release/u26 components                 # what this build supports
+./target/release/u26 keygen sig sig.key && ./target/release/u26 pubkey sig.key sig.pub
+./target/release/u26 sign sig.key msg.txt msg.sig && ./target/release/u26 verify sig.pub msg.txt msg.sig
+./target/release/u26 vectors ../vectors         # official vectors (exits 1 because of the BIKE mismatch)
+```
+CLI contract (shared by all implementations): `docs/cli.md`. Exit codes 0 ok, 1 check failed, 2 usage/malformed, 3 unsupported component.
+
+**Gotchas:**
+- There is no LICENSE file in the repo, although `rust/Cargo.toml` and `js/package.json` say MIT.
+- The purecrypto dependency is a git `rev`, not a crates.io version.
+- The wasm build needs `wasm-bindgen = "=0.2.121"` and a 16 MiB stack (set in `.cargo/config.toml`).
+- OIDs moved to PEN 67969 (`1.3.6.1.4.1.67969.5.2`) in the latest commit, so objects from older builds may not parse.
+
+## browser_rnd
+
+**Repo:** https://github.com/KarpelesLab/browser_rnd · **Crate:** `browser_rnd` 0.1.0 (git only) · **License:** no LICENSE file in the repo; `Cargo.toml` declares MIT · **Status:** usable security-research tool; held-out tests reconstruct real captures forward and backward for every engine family.
+
+A library and CLI that recovers the state of JavaScript engines' `Math.random()` generators from a few observed outputs, then predicts later values and reconstructs earlier ones. It demonstrates why `Math.random()` must never be used for tokens, session IDs or anything secret. It covers JScript/Chakra (IE 6-11, drand48), V8 (xorshift128+ with its reversed 64-value cache, plus older eras), SpiderMonkey, JavaScriptCore, Dart (`dart:math` MWC, used by Flutter apps) and Hermes (React Native). Presto is identified but not predictable (SNOW 2.0 CSPRNG). It identifies the engine and era from the value grid. The repo also has an ES3 `collector/index.html` for capturing samples, real samples as test fixtures, and engine write-ups in `docs/`. Dependencies: serde, serde_json, clap and anyhow.
+
+**Use it when:** auditing whether a site's tokens or IDs come from `Math.random()`, or researching JS engine PRNGs.
+**Don't use it when / limits:** some paths (modern SpiderMonkey, V8 4.9/5.x) shell out to the `z3` binary and return `None` if it is not installed.
+
+**Add it:** `browser_rnd = { git = "https://github.com/KarpelesLab/browser_rnd" }`
+
+**Example** (compiled against master; not run on a capture):
+```rust
+let values: &[f64] = &[/* consecutive Math.random() outputs */];
+if let Some(p) = browser_rnd::predict::recover(values) {
+    let next = p.forward(10);  // the next 10 outputs
+    let prev = p.backward(10); // the 10 outputs before the capture
+}
+```
+`predict::identify(values)` returns only the identification. CLI: `browser_rnd analyze <capture>` and `browser_rnd predict <capture> -n 3` (the capture path defaults to stdin).
+
+**Gotchas:**
+- The `relab` helper binary writes its z3 input to fixed paths under `/tmp` (`/tmp/*.smt2`); the library uses the system temp directory.

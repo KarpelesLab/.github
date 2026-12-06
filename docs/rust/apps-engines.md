@@ -1,6 +1,6 @@
 # Applications & Engines
 
-End-user programs and large language/runtime engines built on top of the KarpelesLab pure-Rust foundation crates (`purecrypto`, `rsurl`, `compcol`, `puremp`, `z3rs`, `oxideav`, `puressh`). Several of them are layered: `argus` (web browser) runs page scripts in `kataan` (JavaScript engine) and fetches over `rsurl`; `puregit` and `cterm` reuse `rsurl`/`puressh`; `mathesis` is a WASM front end to `puremp` + `z3rs`; `cadlab` (headless electronics CAD for agents) builds on `polyclip` and, optionally, the OxideAV 3D crates. Next to it sit `guide` (a place-and-route engine shared by PCBs and FPGAs, on `polyclip`) and the `csx` + `ems` pair (CSXCAD-compatible models and an FDTD solver replacing openEMS, with HDF5 output through `hdf5rs`). `nanami` synthesizes speech by simulating a vocal tract, with OxideAV for audio I/O. Most are applications first, but `kataan`, `fstool`, `puregit`, `mathesis`, `cadlab`, `ems`, `csx`, `guide` and `cterm-core` are also usable as library crates. Maturity varies widely, from production-grade (`fstool`, `kataan`) to experimental (`argus`, `origami`, `guide`, `nanami`).
+End-user programs and large language/runtime engines built on top of the KarpelesLab pure-Rust foundation crates (`purecrypto`, `rsurl`, `compcol`, `puremp`, `z3rs`, `oxideav`, `puressh`). Several of them are layered: `argus` (web browser) runs page scripts in `kataan` (JavaScript engine) and fetches over `rsurl`; `puregit` and `cterm` reuse `rsurl`/`puressh`; `mathesis` is a WASM front end to `puremp` + `z3rs`; `cadlab` (headless electronics CAD for agents) builds on `polyclip`, runs its simulations on `ems`, can hand routing to `guide`, and optionally uses the OxideAV 3D crates. Next to it sit `guide` (a place-and-route engine shared by PCBs and FPGAs, on `polyclip`) and the `csx` + `ems` pair (CSXCAD-compatible models and an FDTD solver replacing openEMS, with HDF5 output through `hdf5rs`). `nanami` synthesizes speech by simulating a vocal tract, with OxideAV for audio I/O. Most are applications first, but `kataan`, `fstool`, `puregit`, `mathesis`, `cadlab`, `ems`, `csx`, `guide` and `cterm-core` are also usable as library crates. Maturity varies widely, from production-grade (`fstool`, `kataan`) to experimental (`argus`, `origami`, `guide`, `nanami`).
 
 ## Quick pick
 
@@ -19,7 +19,7 @@ End-user programs and large language/runtime engines built on top of the Karpele
 | Headless PCB/EDA driven by CLI, Rust or MCP: circuit, ERC, autoroute, DRC, Gerber/IPC-2581 | [`cadlab`](#cadlab) |
 | Electromagnetic FDTD simulation (antennas, microstrip, waveguides), or run openEMS XML models without openEMS | [`ems`](#ems) |
 | Read/write/mesh CSXCAD (openEMS) geometry and material models | [`csx`](#csx) |
-| Deterministic multi-net router over a grid/graph, VTR FPGA routing, KiCad-compatible clearance checks | [`guide`](#guide) |
+| Deterministic multi-net router over a grid/graph, VTR FPGA routing, PCB routing/placement with KiCad I/O, Specctra DSN/SES | [`guide`](#guide) |
 | Offline speech/singing synthesis from LLM-friendly markup (physical vocal-tract model, research prototype) | [`nanami`](#nanami) |
 | Physics-based protein structure building, minimization, Langevin/REMD dynamics, PDB output | [`origami`](#origami) |
 | X11 server that forwards to macOS/Windows/X11 displays | [`x11anywhere`](#x11anywhere) |
@@ -69,22 +69,22 @@ argus                                              # windowed browser (macOS); h
 
 ## kataan
 
-**Repo:** https://github.com/KarpelesLab/kataan · **Crate:** `kataan` (crates.io `0.0.10`) · **License:** MIT · **Status:** usable (about 99.99% of tc39/Test262 passes; JIT and WASM tiers still being built)
+**Repo:** https://github.com/KarpelesLab/kataan · **Crate:** `kataan` (crates.io `0.0.11`) · **License:** MIT · **Status:** usable (about 99.99% of tc39/Test262 passes; JIT and WASM tiers still being built)
 
 A JavaScript (ECMAScript) engine in pure Rust running on a register bytecode VM (the original tree-walker is retired), ES modules, async/await, generators, Proxy, BigInt, Intl, Temporal, RegExp (in-house), and a `no_std` WebAssembly engine. The language core is sans-I/O and `no_std + alloc`; the host runtime (event loop, timers, console, URL, streams, `node:` compat, `fetch`, WebCrypto) is a separate feature-gated layer. Available as a Rust library, a C library (`kt_eval`), and the `kataan` CLI/REPL. `unsafe_code = "deny"` outside the FFI and a few audited VM primitives. There is a browser playground at https://karpeleslab.github.io/kataan/.
 
 **Use it when:** you need to run untrusted or user-supplied JS inside a Rust program, expose Rust functions to scripts, or evaluate JS in a sandbox with no network or filesystem by default.
-**Don't use it when / limits:** you need V8-level performance on hot object code (JIT is x86-64/Linux only and covers numeric paths). No DOM (see `argus`). `Interp` is `!Send` (it holds `Rc`s).
+**Don't use it when / limits:** you need V8-level performance on hot object code (in 0.0.11 the JIT is x86-64/Linux only and covers numeric paths; master adds Windows and macOS on x86-64 and an aarch64 JIT). No DOM (see `argus`). `Interp` is `!Send` (it holds `Rc`s).
 
 **Add it:**
 ```toml
 [dependencies]
-kataan = "0.0.10"
+kataan = "0.0.11"
 # no_std language core only:
-# kataan = { version = "0.0.10", default-features = false, features = ["alloc"] }
+# kataan = { version = "0.0.11", default-features = false, features = ["alloc"] }
 ```
 
-**Cargo features:** default = `std, regex, intl, intl-tz-names, module, host, cli, crypto, jit, pool-alloc` (`jit` is x86-64 Linux only and inert elsewhere; `pool-alloc` is the pure-Rust pooling allocator the CLI installs). Optional: `fetch` (reserved: no implementation exists, and master dropped the unused `rsurl` dependency), `ffi` (C ABI; build with `cargo rustc --lib --release --features ffi --crate-type cdylib`, header `include/kataan.h`). Library users can drop `cli`.
+**Cargo features:** default = `std, regex, intl, intl-tz-names, module, host, cli, crypto, jit, pool-alloc` (`jit` is x86-64 Linux only and inert elsewhere; `pool-alloc` is the pure-Rust pooling allocator the CLI installs). Optional: `fetch` (reserved: no implementation exists; 0.0.11 dropped the unused `rsurl` dependency), `ffi` (C ABI; build with `cargo rustc --lib --release --features ffi --crate-type cdylib`, header `include/kataan.h`). Library users can drop `cli`.
 
 **CLI:**
 ```sh
@@ -120,7 +120,7 @@ let (console, value) = kataan::nbvm::execute("console.log('hi'); 6 * 7").unwrap(
 **Gotchas:**
 - `interp.display(value)` and `interp.realm().to_display_string(value)` both stringify a value (the README uses the latter).
 - The README feature table still marks `jit` as non-default and omits `pool-alloc`; `Cargo.toml` is authoritative.
-- The default `crypto` feature depends on `purecrypto` 0.6 (0.0.10 and master), so a build that also uses purecrypto 0.10 compiles two copies. Disable `crypto` if you don't need WebCrypto.
+- Since 0.0.11 the default `crypto` feature depends on `purecrypto` 0.10 (0.0.10 used 0.6 and compiled a second copy next to purecrypto 0.10).
 - `Ctx` also has `new_object`, `set`, `get`, `call`, `construct`, `new_array`, `type_error`, `set_native_state`/`native_state`, `deferred` (promises). Install host globals with `kataan::host::install_all(&mut interp)`, then call `kataan::host::timers::run_event_loop`.
 - Resource caps are set in `kataan::Limits` (`Interp::new_with_limits`, `nbvm::execute_with_limits`). There is no JS step budget. Stop runaway scripts with the `kataan::interrupt` watchdog (`nbvm::execute_typed_interruptible`).
 
@@ -277,19 +277,19 @@ Option structs and enums are `#[non_exhaustive]` since 0.5.1, so construct them 
 
 ## cadlab
 
-**Repo:** https://github.com/KarpelesLab/cadlab · **Crate:** `cadlab` (crates.io `0.0.3`; library plus `cadlab` binary) · **License:** MIT · **Status:** pre-alpha by version number, but broad in practice. Roadmap milestones M0–M5, M8 and M9 are done, and most of M6/M7. The README "Status" paragraph is stale: it says only `project.*` exists, but there are about 169 commands. MSRV 1.95.
+**Repo:** https://github.com/KarpelesLab/cadlab · **Crate:** `cadlab` (crates.io `0.0.6`; library plus `cadlab` binary) · **License:** MIT · **Status:** pre-alpha by version number, but broad in practice. Roadmap milestones M0–M5, M8 and M9 are done, and most of M6/M7. The README "Status" paragraph is stale: it says only `project.*` exists, but there are about 169 commands. MSRV 1.95.
 
 Headless electronics CAD (EDA), built to be **driven by programs and AI agents**. It covers parts and BOM, circuit (netlist-first), ERC, auto-generated schematic, board, placement, autorouting, DRC, and fab outputs, with no GUI. The only visual output is rendering (PNG/SVG, isometric 3D). Every operation is a typed, JSON-Schema-described command in one **command registry**. The Rust library, the CLI and the MCP server are thin layers over that registry, so names, arguments, validation and errors are identical on all three. Coordinates are integer nanometres, and output is deterministic byte for byte (the router is seeded). Polygon geometry comes from [`polyclip`](i18n-math.md#polyclip). The code is clean-room: KiCad and freerouting are used only as external test oracles, never as code sources.
 
 **Use it when:** an agent or script has to produce a manufacturable PCB end to end, or one stage of it (ERC, autoroute, DRC, Gerber/IPC-2581 export, fab-rule checks, BOM costing), without driving a GUI. It also fits when you need to import KiCad boards or netlists into a scriptable pipeline.
 **Don't use it when / limits:**
 - You need interactive editing, or KiCad-grade completeness for schematic capture. There is no `.kicad_sch` import: circuits come in as netlists, and schematics are always derived.
-- The router combines grid maze routing with a gridless shape-based search under negotiated congestion (`router: grid|gridless|auto`, default `auto`: grid first, then gridless for what is left), plus shove and fanout. Its stated goal is parity with freerouting, which is still in progress.
+- The router combines grid maze routing with a gridless shape-based search under negotiated congestion (`router: grid|gridless|auto`, default `auto`: grid first, then gridless for what is left), plus shove and fanout. `router: guide` on `route.all`/`route.nets` hands the board to the [`guide`](#guide) PCB router instead (opt-in; the default is unchanged). Its stated goal is parity with freerouting, which is still in progress.
 - ODB++ is intentionally not implemented (licence terms). Use IPC-2581.
 
 **Install / run:**
 ```sh
-cargo install cadlab            # or prebuilt binaries: GitHub release v0.0.3 (linux x86_64/aarch64, macOS universal, Windows)
+cargo install cadlab            # or prebuilt binaries: GitHub release v0.0.6 (linux x86_64/aarch64, macOS universal, Windows)
 claude mcp add cadlab -- cadlab mcp      # register as an MCP server (stdio)
 ```
 
@@ -332,7 +332,7 @@ These generic entry points work on every command:
 - Routing and checks: `route` (`all`, `nets`, `fanout`, `diffpair`, `tune`, `import_ses`), `drc`.
 - Output: `render` (`schematic`, `board`, `board3d`, `footprint`, `symbol`), `schematic` (`export` to `.kicad_sch`).
 - Export: `export` (`gerber`, `drill`, `pnp`, `ipc356`, `ipc2581`, `step`, `idf`, `idx`, `dsn`, `spice`, `all`, `openems`).
-- Simulation (since 0.0.3): `sim sparams` runs cadlab's built-in FDTD full-wave solver over a board region (stack, copper, vias, lumped ports, CPML) and writes a Touchstone file. `export openems` writes the same region as an openEMS model, which [`ems`](#ems) can run.
+- Simulation: `sim sparams` runs a full-wave FDTD simulation of a board region (stack, copper, vias, lumped ports, CPML) on [`ems`](#ems) and writes a Touchstone file. Since 0.0.5 ems is the only solver: the built-in engine, the `ems` cargo feature and the `solver` argument were removed. `export openems` writes the same region as an openEMS model.
 - Fab: `fab` (`list`, `check`, `compare`, `export`, `substitute`).
 - Built-in fab profiles: jlcpcb, pcbway, oshpark, aisler, eurocircuits, seeed, nextpcb, pcbgogo, allpcb, elecrow, generic. You can add your own in `~/.config/cadlab/fab-profiles`.
 
@@ -345,7 +345,7 @@ These generic entry points work on every command:
 **Library:**
 ```toml
 [dependencies]
-cadlab = { version = "0.0.3", default-features = false }   # drop CLI/network/PNG/rayon/3D-model deps
+cadlab = { version = "0.0.6", default-features = false }   # drop CLI/network/PNG/rayon/3D-model deps
 serde_json = "1"
 ```
 ```rust
@@ -380,14 +380,14 @@ s.save()?;
 - Part IDs in the library use underscores (`LED_red_0603`). Mistyped names fail with a hint such as ``did you mean `LED_red_0603`?``.
 - Supplier research (`part.search`, `bom.resolve/check/cost`, `fab check --parts`) needs providers. Configure them with `cadlab config digikey|mouser|nexar`, with environment variables (`DIGIKEY_CLIENT_ID`/`_SECRET`, `MOUSER_API_KEY`, `NEXAR_CLIENT_ID`/`_SECRET`), or with offline JSON catalogs (`CADLAB_CATALOGS`, `~/.config/cadlab/catalogs/*.json`, `catalog.import` for a JLCPCB/LCSC CSV). `CADLAB_OFFLINE=1` serves only cached answers. Credentials are never stored in the project.
 - A project is a git-friendly directory: `cadlab.toml`, `circuit.json`, `board.json`, `bom.json` and `library/`. `.cadlab/` holds caches and undo history, and `out/` holds generated files. Fab-specific choices go only in `out/fab/<fab>/fab-lock.json`.
-- cadlab 0.0.3 depends on `polyclip ^0.0.6` (an exact pin under 0.0.x rules). A project that also uses polyclip directly should use the same version, or it gets two copies.
-- `sim.sparams` uses cadlab's own FDTD engine, not `ems`; the two share the openEMS model description, not code.
+- cadlab 0.0.6 still depends on `polyclip ^0.0.6` (an exact pin under 0.0.x rules) while polyclip 0.0.7 is out, so a project that uses polyclip directly should stay on 0.0.6 or get two copies.
+- cadlab depends on `ems` and `guide` unconditionally (0.0.6: `ems ^0.0.18`, `guide ^0.0.21`), so `default-features = false` still builds both (neither pulls further crates beyond `csx` and `polyclip`).
 
 ## ems
 
-**Repo:** https://github.com/KarpelesLab/ems · **Crate:** `ems` (crates.io `0.0.6`; library plus the `ems`, `ems-nf2ff` and `ems-sar-calc` binaries) · **License:** MIT · **Status:** early development (milestones 1–4 done; parity with openEMS checked against a black-box openEMS; API still changing). MSRV 1.95
+**Repo:** https://github.com/KarpelesLab/ems · **Crate:** `ems` (crates.io `0.0.18`; library plus the `ems`, `ems-nf2ff` and `ems-sar-calc` binaries) · **License:** MIT · **Status:** early development (milestones 1–4 done; parity with openEMS checked against a black-box openEMS; API still changing). MSRV 1.95
 
-A clean-room FDTD (finite-difference time-domain) electromagnetic field solver, written as a replacement for [openEMS](https://openems.de). Models come from its companion crate [`csx`](#csx); `ems` adds mesh compilation, time stepping, boundaries (PEC/PMC, Mur, CPML, periodic/Bloch), sources and plane waves, lumped elements, probes, ports (lumped, microstrip, CPW, stripline, coax, rectangular/circular waveguide) with S-parameters and Z_in, field dumps, NF2FF far fields and SAR. Cartesian and cylindrical grids are supported. The `ems` binary takes openEMS's command line, so scripts that call `openEMS` (including its Python and Octave wrappers) can call `ems` instead. `unsafe` is forbidden. The README reports 1.5–10x openEMS's speed on vacuum/PML boxes and results within 1e-7…1e-3 of openEMS on its end-to-end fixtures.
+A clean-room FDTD (finite-difference time-domain) electromagnetic field solver, written as a replacement for [openEMS](https://openems.de). Models come from its companion crate [`csx`](#csx); `ems` adds mesh compilation, time stepping, boundaries (PEC/PMC, Mur, CPML, periodic/Bloch), sources and plane waves, lumped elements, probes, ports (lumped, microstrip, CPW, stripline, coax, rectangular/circular waveguide) with S-parameters and Z_in, field dumps, NF2FF far fields and SAR. Since 0.0.7 it also has conformal PEC for copper about a cell wide, surface-impedance (skin-effect, roughness) models for lossy metal and conducting sheets, and an `EndCriteria::settle` criterion that runs on until the ports' spectra stop changing. Cartesian and cylindrical grids are supported. The `ems` binary takes openEMS's command line, so scripts that call `openEMS` (including its Python and Octave wrappers) can call `ems` instead. `unsafe` is forbidden. The README reports 1.5–10x openEMS's speed on vacuum/PML boxes and results within 1e-7…1e-3 of openEMS on its end-to-end fixtures.
 
 **Use it when:** you need antenna, microstrip, filter or waveguide simulation from Rust or a script with no C++ toolchain, or you want to run existing openEMS XML models unchanged.
 **Don't use it when / limits:** you need a stable API (0.0.x, early development), or features the status table marks missing: rectangular-waveguide ports on cylindrical grids, lossy backgrounds around an NF2FF box, and openEMS's tolerance for polyhedron surfaces within 1e-3 of a cell. It has one engine; `--engine=sse` and friends are accepted but run the same code.
@@ -395,8 +395,8 @@ A clean-room FDTD (finite-difference time-domain) electromagnetic field solver, 
 **Add it:**
 ```toml
 [dependencies]
-ems = "0.0.6"     # default feature `xml` runs openEMS XML files
-csx = "0.0.2"     # must be the same csx version ems uses, or the model types won't match
+ems = "0.0.18"    # default feature `xml` runs openEMS XML files
+csx = "0.0.3"     # must be the same csx version ems uses (0.0.3 for ems 0.0.18), or the model types won't match
 ```
 
 **Cargo features:** `xml` (default; openEMS XML via `csx/xml`), `hdf5` (HDF5 field dumps and probes through the pure-Rust [`hdf5rs`](data-formats.md#hdf5rs); also required by the `ems-nf2ff` and `ems-sar-calc` binaries), `hdf5-deflate` (gzip-compressed datasets).
@@ -440,12 +440,13 @@ Run an openEMS XML file from Rust with `Simulation::from_xml`, or `cargo run --r
 
 **Gotchas:**
 - Build and run with `--release`, as the README's commands do.
-- Pin `csx` to the version `ems` depends on (`0.0.2` for ems 0.0.6). A git `csx` next to a crates.io `ems` gives two incompatible `ContinuousStructure` types.
-- [`cadlab`](#cadlab)'s `sim sparams` has its own FDTD engine; `export openems` is how a cadlab board region reaches `ems`.
+- Pin `csx` to the version `ems` depends on (`0.0.3` for ems 0.0.18). A git `csx` next to a crates.io `ems` gives two incompatible `ContinuousStructure` types.
+- [`cadlab`](#cadlab)'s `sim sparams` runs on `ems` (since cadlab 0.0.5).
+- `Simulation::warnings()` returns typed warnings (a code such as `metal.lossy_thin`, the property and a count). To drive several excitations over one mesh, compile once with `CompiledModel` and run it per excitation.
 
 ## csx
 
-**Repo:** https://github.com/KarpelesLab/csx · **Crate:** `csx` (crates.io `0.0.2`) · **License:** MIT · **Status:** usable, pre-1.0. MSRV 1.95
+**Repo:** https://github.com/KarpelesLab/csx · **Crate:** `csx` (crates.io `0.0.3`) · **License:** MIT · **Status:** usable, pre-1.0. MSRV 1.95
 
 The geometry and material model under [`ems`](#ems): a clean-room, zero-dependency library compatible with CSXCAD (openEMS's model format). It has primitives (box, sphere, cylinder and shells, polygon, extruded and revolved polygon, curve, wire, point, polyhedron from STL/PLY, expression-defined regions) with transformations and Cartesian/cylindrical coordinates; materials (anisotropic, position-weighted, Drude/Lorentz/Debye dispersive), metals, conducting sheets, excitations, probes, dumps and lumped elements; parametric values; priority-based point queries; rectilinear grids with automatic meshing; CSXCAD/openEMS XML read and write; tessellation and STL/PLY/VTK export; and discretisation onto the FDTD grid.
 
@@ -455,8 +456,8 @@ The geometry and material model under [`ems`](#ems): a clean-room, zero-dependen
 **Add it:**
 ```toml
 [dependencies]
-csx = "0.0.2"                                          # default feature `xml`
-# csx = { version = "0.0.2", default-features = false } # no XML reader/writer
+csx = "0.0.3"                                          # default feature `xml`
+# csx = { version = "0.0.3", default-features = false } # no XML reader/writer
 ```
 
 **Example (README; verified to compile and run):**
@@ -478,22 +479,21 @@ Repo examples: `info` (summarise a file), `patch_antenna` (build and mesh a para
 
 ## guide
 
-**Repo:** https://github.com/KarpelesLab/guide · **Crate:** `guide` (crates.io `0.0.1`: core engine, `fpga`, `pcb` geometry/DRC, `kicad` clearance checks; PCB routing and placement, `dsn`, `mapf`, `asic` and the CLI are git only) · **License:** MIT · **Status:** pre-alpha; the API changes between 0.0.x releases. On master, routing and placement work for FPGAs and PCBs (benchmarked against VPR, KiCad and Freerouting). MSRV 1.95
+**Repo:** https://github.com/KarpelesLab/guide · **Crate:** `guide` (crates.io `0.0.53`, all features and the `guide` CLI; releases are frequent, often daily) · **License:** MIT · **Status:** pre-alpha; the API changes between 0.0.x releases. Routing and placement work for FPGAs and PCBs (benchmarked against VPR, KiCad and Freerouting), MAPF against CBSH2-RTC/EECBS/LaCAM3 and ASIC global routing against the ISPD results. MSRV 1.95
 
 A placement and routing engine meant to be shared across every problem that reduces to connecting terminals through contended resources: PCBs, FPGAs, ASIC global routing, multi-agent path finding. Today it has the core model (nets, terminals, a `RoutingSpace` abstraction with grid and explicit-graph spaces), Dijkstra/A* with reusable search state, Steiner trees, a negotiated-congestion (PathFinder) multi-net engine with rip-up and reroute, deterministic parallel routing, budgets and cancellation, partial results with failure reports, and an independent validator that shares no code with the router. The `fpga` feature imports VTR routing-resource graphs, architectures and placed designs, with static timing analysis and timing-driven routing. The `pcb` feature adds a geometry layer over [`polyclip`](i18n-math.md#polyclip) (clearances, spatial index, design rules, DRC), and `kicad` reads KiCad boards for clearance checks, agreeing with KiCad 10's DRC on 3448 of its 3450 findings on the curated boards. `unsafe` is forbidden; results are identical across thread counts and platforms.
 
 **Use it when:** you need a deterministic multi-net router over a grid or graph you define, VTR-style FPGA routing, or an exact PCB clearance check against KiCad boards.
-**Don't use it when / limits:** you need a stable API, or you need PCB routing, placement or the CLI from a crates.io release (0.0.1 has neither; use git, or [`cadlab`](#cadlab)'s autorouter).
+**Don't use it when / limits:** you need a stable API.
 
-**On master (git):** features `pcb` (adds PCB routing, zone filling and placement), `kicad` (writes routes, fills and placements back), `dsn` (Specctra DSN import / SES export, a Freerouting replacement), `mapf` (multi-agent path finding, MovingAI benchmarks), `asic` (ISPD 2007/2008 global routing and scoring), and `cli`. The `guide` CLI (`cargo install --git https://github.com/KarpelesLab/guide guide --features cli`) runs `guide <domain> <action>`: `pcb route|place|flow|drc`, `dsn route`, `fpga route|place|flow`, `mapf solve`, `asic route|score`. Every command takes `--json FILE` for a machine-readable report, plus `--seed`, `-j`, `--time-limit`; exit status 0 = complete and legal, 1 = incomplete or illegal, 2 = bad input.
+**Features:** `pcb` (geometry, DRC, PCB routing, zone filling and placement), `kicad` (reads boards and rules, writes routes, fills and placements back), `dsn` (Specctra DSN import / SES export, a Freerouting replacement), `mapf` (multi-agent path finding, MovingAI benchmarks), `asic` (ISPD 2007/2008 global routing and scoring), and `cli` (all of them). The `guide` CLI (`cargo install guide --features cli`) runs `guide <domain> <action>`: `pcb route|place|flow|drc`, `dsn route`, `fpga route|place|flow`, `mapf solve`, `asic route|score`. Every command takes `--json FILE` for a machine-readable report; long ones take `--time-limit SECONDS` and `--work-budget N` (deterministic) and stop with the best legal result so far, and `-v` prints progress. `--seed` and `-j` where they apply (PCB routing is single-threaded, so `pcb route`/`dsn route` take no `-j`). Exit status 0 = complete and legal, 1 = incomplete or illegal, 2 = bad input. There is no Ctrl-C handler: use `--time-limit` to stop early and keep a result.
 
 **Add it:**
 ```toml
 [dependencies]
-guide = "0.0.1"                                       # core engine
-# guide = { version = "0.0.1", features = ["fpga"] }  # VTR import + timing
-# guide = { version = "0.0.1", features = ["kicad"] } # geometry + KiCad clearance checks (implies pcb)
-# guide = { git = "https://github.com/KarpelesLab/guide", features = ["kicad"] }  # + PCB routing/placement (master)
+guide = "0.0.53"                                       # core engine, no dependencies
+# guide = { version = "0.0.53", features = ["fpga"] }  # VTR import + timing
+# guide = { version = "0.0.53", features = ["kicad"] } # geometry, DRC, PCB routing/placement, KiCad I/O (implies pcb; pulls polyclip)
 ```
 
 **Example (two nets negotiating around a wall on a 2-layer grid; verified to compile and run):**
@@ -516,8 +516,7 @@ assert!(outcome.is_success());                              // also: outcome.rou
 `route_parallel`, `route_timed` and `route_timed_parallel` are the threaded and timing-driven variants; `guide::validate::check(space, nets, &outcome.routes)` re-checks a result independently. `Grid::builder(w, h, layers)` sets connectivity and orthogonal/diagonal/via costs.
 
 **Gotchas:**
-- The README shipped with crates.io 0.0.1 still says "Version 0.0.0 is an empty scaffold", but 0.0.1 contains the engine.
-- Master has breaking changes since 0.0.1: `pcb::Options` was renamed `pcb::RouteOptions` (ac85154), and `engine::Outcome` is `#[non_exhaustive]`. The example above compiles against both.
+- 0.0.x releases break the API often (e.g. `pcb::Options` became `pcb::RouteOptions`, `engine::Outcome` is `#[non_exhaustive]`). Pin an exact version; the example above compiles against 0.0.1 and 0.0.53.
 
 ## nanami
 

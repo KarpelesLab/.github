@@ -14,18 +14,22 @@ Conventions for this file: module path is `github.com/KarpelesLab/<repo>` unless
 | HTTP + HTTPS + PROXY protocol on one port | [`magictls`](#magictls) |
 | Automatic HTTPS on a cloud VM with no setup | [`cloudhttp`](#cloudhttp) |
 | Peer-to-peer cluster: discovery, RPC, replicated KV, locks | [`fleet`](#fleet) |
+| Launch or attach to QEMU VMs and control them over QMP | [`qemuctl`](#qemuctl) |
 | E2E-encrypted messaging between Go programs | [`spotlib`](#spotlib) |
 | Virtual networks, userspace TCP/IP, NAT, WireGuard | [`pktkit`](#pktkit) |
+| Standalone userspace IPv4 NAT on raw packets | [`swnat`](#swnat) |
 | DNS message parsing/encoding, DNSSEC | [`dns`](#dns) |
 | JWT / JWS / JWE (incl. post-quantum) | [`jwt`](#jwt) |
 | ML-DSA / SLH-DSA signatures | [`mldsa`](#mldsa), [`slhdsa`](#slhdsa) |
 | Sign Windows .exe/.dll in pure Go | [`authenticode`](#authenticode), [`gosigner`](#gosigner) |
 | HSM (YubiHSM2, IDPrime smart cards) or TPM keys | [`hsm`](#hsm), [`tpmlib`](#tpmlib) |
-| Verify an SGX enclave's attested TLS certificate | [`echeck`](#echeck) |
+| Verify an SGX enclave's or TDX guest's attested TLS certificate (also a Rust crate) | [`echeck`](#echeck) |
 | Hash algorithm chosen by name (PHP `hash()` compatible) | [`anyhash`](#anyhash) |
 | Threshold ECDSA/EdDSA signatures | [`tss-lib`](#tss-lib) (archived; new code should use Rust [`tsslib-rs`](rust/blockchain.md#tsslib-rs)) |
 | Crypto addresses / tx signing for many chains | [`outscript`](#outscript) |
 | Ethereum JSON-RPC | [`ethrpc`](#ethrpc) |
+| Ethereum RLP encoding/decoding | [`rlp`](#rlp) |
+| Massa addresses, operation signing, node gRPC | [`massalib`](#massalib) |
 | Read/write SquashFS images | [`squashfs`](#squashfs) |
 | Read/write ISO9660 images | [`iso9660`](#iso9660) |
 | Copy-on-write file copy (btrfs/xfs) | [`reflink`](#reflink) |
@@ -41,6 +45,7 @@ Conventions for this file: module path is `github.com/KarpelesLab/<repo>` unless
 | Collapse duplicate concurrent calls (generic singleflight) | [`unison`](#unison) (archived) |
 | Loose type conversion (`any` to struct/int/...) | [`typutil`](#typutil) |
 | Self-updating Go binaries | [`goupd`](#goupd) |
+| Run a command in the background (optionally in a PTY), attach later, export its screen | [`bgrun`](#bgrun) |
 | Sandbox `npm install` and similar | [`bnpm`](#bnpm) |
 | Unpack/repack Toyota/Lexus (Panasonic/Aisin AW) nav head-unit LOADING.KWI firmware | [`kwi`](#kwi) |
 
@@ -183,6 +188,7 @@ Renders a structured JSON scene description (groups, shapes, text, arrows, and l
 A proxy for Claude Code and Codex that pools several accounts: Claude Max, ChatGPT/Codex, API keys and Anthropic-compatible fallbacks.
 - Rotates to another account when the session or weekly quota bucket nears its limit, but does not rotate on per-minute rate limits.
 - Has a TUI, an opt-in MCP control endpoint, and a MITM forward proxy for hard-coded endpoints.
+- Use 1.1.31 or later. Earlier versions could send a Codex login's tokens or a backend's API key to Anthropic (#742), and 1.1.33 strips reverse-proxy forwarding headers before upstream (#791). Recent additions: `teamclaude login --long-lived` (a one-year inference-only token), a weekly spending limit per client key, banked-reset spending from the TUI/dashboard/control API, and `TC_ACCT` session pinning to a list of accounts.
 
 ```bash
 npm install -g @karpeleslab/teamclaude
@@ -227,6 +233,11 @@ Detects the current cloud provider and fetches instance information, independent
 
 This is a **lambda calculus** library, not AWS Lambda. It provides Church encodings, reduction, and Tromp diagrams as Unicode text, SVG, or animated SVG (`lambda.Diagram`, `lambda.DiagramSVG`).
 
+### qemuctl
+**Repo:** https://github.com/KarpelesLab/qemuctl · **Module:** `github.com/KarpelesLab/qemuctl` · **License:** MIT · Unix only
+
+Launches QEMU virtual machines, or attaches to running ones, and controls them over QMP (QEMU Monitor Protocol). `qemuctl.Start(qemuctl.DefaultConfig())` covers the simple case (name, memory, CPUs, drives); `StartVM(&qemuctl.VMConfig{...})` takes a full description: machine and accelerator, CPU topology, EFI/OVMF, disks (file, NBD, RBD/Ceph, iSCSI) with I/O throttling, networks (user NAT with host forwards, TAP, bridge, socket, VDE), VNC/SPICE display and a guest-agent channel. PCI slots are allocated automatically for q35 and i440FX. `Attach(socketPath)` and `AttachByPID(pid)` take over an existing QEMU process. The returned `*Instance` has `Pause`, `Continue`, `Reset`, `Shutdown`, `Stop(timeout)`, `Wait`, `Screendump`, `SendKey`, `SetIOThrottle`, state/event callbacks, raw `QMP` access, and `AddVNCClient`/`AddSpiceClient`, which hand a client socket to QEMU by file-descriptor passing. The QEMU binary is found in `PATH` or standard locations from a GOARCH-style name (`LocateQemu("arm64", "")`).
+
 ## Networking & protocols
 
 ### magictls
@@ -256,6 +267,11 @@ A zero-copy L2/L3 packet toolkit for building virtual networks: L2 and L3 hubs, 
 
 **Use it when:** you need VM or container networking, test harnesses, or multi-tenant virtual networks without root.
 
+### swnat
+**Repo:** https://github.com/KarpelesLab/swnat · **Module:** `github.com/KarpelesLab/swnat` · **License:** MIT · no dependencies
+
+Software NAT on raw IPv4 packets (TCP, UDP, ICMP) with connection tracking per namespace (a `uintptr` you choose, for example one per VM). `nat := swnat.NewIPv4(externalIP)`; call `HandleOutboundPacket(pkt, namespace)` and `HandleInboundPacket(pkt)` (which returns the namespace), and `RunMaintenance(now)` periodically to expire entries. Packets are rewritten in place with checksums updated. Supports drop and redirect rules and per-namespace limits with LRU eviction. IPv6 is not implemented. For a full virtual network stack (switches, TCP/IP, WireGuard) see [`pktkit`](#pktkit).
+
 ### slirp
 **Repo:** https://github.com/KarpelesLab/slirp · **Module:** `github.com/KarpelesLab/slirp` · **Status:** **deprecated**. Use `pktkit` (its `slirp` subpackage) instead.
 
@@ -273,6 +289,8 @@ Linux, raw sockets.
 **Repo:** https://github.com/KarpelesLab/spotlib · **Module:** `github.com/KarpelesLab/spotlib` · **License:** MIT
 
 Client for the Spot network, which carries end-to-end encrypted messages between identities (ID cards). It supports request/response and fire-and-forget messages, and offers a `net.PacketConn` interface and status events. `fleet` and `gosigner` both use it.
+
+Wire format: [`spotproto`](https://github.com/KarpelesLab/spotproto) (`github.com/KarpelesLab/spotproto`). Other clients: Python [`pyspotlib`](https://github.com/KarpelesLab/pyspotlib) (on PyPI: `pip install pyspotlib`, 0.1.0, alpha; no LICENSE file in the repo) and Erlang [`spoterl`](https://github.com/KarpelesLab/spoterl) (Apache-2.0; not on hex.pm, so use it as a git dependency even though its README shows a hex version).
 
 ### smartremote
 **Repo:** https://github.com/KarpelesLab/smartremote · **Module:** `github.com/KarpelesLab/smartremote` · **License:** MIT
@@ -310,12 +328,12 @@ An internal CLI that issues node JWTs signed with an HSM key (`HSM=yubihsm2 CLUS
 ### mldsa
 **Repo:** https://github.com/KarpelesLab/mldsa · **Module:** `github.com/KarpelesLab/mldsa` · **License:** MIT
 
-Pure-Go ML-DSA (FIPS 204) at levels 44, 65 and 87, validated against the NIST ACVP vectors. It implements `crypto.Signer` and `crypto.MessageSigner`. Stdlib only.
+Pure-Go ML-DSA (FIPS 204) at levels 44, 65 and 87, validated against the NIST ACVP vectors. It implements `crypto.Signer` and `crypto.MessageSigner`. Stdlib only. Use v0.2.1 or later: v0.2.0 is retracted (its tag was deleted), and earlier archives could hash differently depending on git-lfs, causing go.sum checksum mismatches.
 
 ### slhdsa
 **Repo:** https://github.com/KarpelesLab/slhdsa · **Module:** `github.com/KarpelesLab/slhdsa` · **License:** MIT · Go 1.24+
 
-Pure-Go SLH-DSA (FIPS 205), validated against the NIST vectors. The API is `GenerateKey(rand, slhdsa.SHA2_128f)`, `Sign` and `Verify`.
+Pure-Go SLH-DSA (FIPS 205), pure and HashSLH-DSA (pre-hash, `&slhdsa.Options{Hash: crypto.SHA256}`), validated against the NIST ACVP vectors. The API is `GenerateKey(rand, slhdsa.SHA2_128f)`, `Sign` and `Verify`/`VerifyWithOptions`; `PrivateKey.Destroy` zeroes a key. **Use v0.2.0 or later:** earlier versions accepted an undefined `Params` (a zero `&Params{}` key verified any message with an empty signature), and `SignMessage` treated its input as a digest. v0.2.0 made the parameter sets constants of type `Params` (not `*Params`), and `ParamsByName` returns `(Params, bool)`.
 
 ### authenticode
 **Repo:** https://github.com/KarpelesLab/authenticode · **Module:** `github.com/KarpelesLab/authenticode` · **License:** MIT
@@ -347,9 +365,9 @@ It signs with ECDSA, EdDSA or RSA, and stores certificates.
 Uses a local TPM for ECDSA signing, ECDH, hardware RNG and attestation, and creates BottleFmt ID cards and keychains.
 
 ### echeck
-**Repo:** https://github.com/KarpelesLab/echeck · **Module:** `github.com/KarpelesLab/echeck` · **License:** MIT · **Version:** v0.1.3
+**Repo:** https://github.com/KarpelesLab/echeck · **Module:** `github.com/KarpelesLab/echeck` · **License:** MIT · **Version:** v0.1.4 · Also a Rust crate: `echeck` (crates.io `0.2.0`, from `echeck-rs/`)
 
-Verifies Intel SGX remote attestation carried in an X.509 certificate (RA-TLS style). It extracts the SGX ECDSA (DCAP) quote v3 from extension OID `1.3.6.1.4.1.311.105.1` and checks the whole chain: the certificate's public-key hash matches the quote's report data, the quote signature verifies with the attestation key, the Quoting Enclave report binds that key, and the PCK certificate chain leads to Intel's SGX Root CA, which is embedded (`echeck.GetIntelSGXCertPool()`). The Go package uses only the standard library. The same repo has a C library and an `echeck` CLI (CMake, OpenSSL) with `--mrenclave`/`--mrsigner` checks and a `-r` key=value output.
+Verifies Intel SGX and TDX remote attestation carried in an X.509 certificate (RA-TLS style). It extracts the DCAP ECDSA quote (version 3, 4 or 5; SGX, or TDX since v0.1.4) from extension OID `1.3.6.1.4.1.311.105.1` and checks the whole chain: the certificate's public-key hash matches the quote's report data, the quote signature verifies with the attestation key, the Quoting Enclave report binds that key, and the PCK certificate chain leads to Intel's SGX Root CA, which is embedded (`echeck.GetIntelSGXCertPool()`). The Go package uses only the standard library. The same repo has a C library and an `echeck` CLI (CMake, OpenSSL) with `--mrenclave`/`--mrsigner` checks and a `-r` key=value output.
 
 ```go
 quote, err := echeck.ExtractQuote(cert) // cert is the peer's *x509.Certificate
@@ -362,7 +380,11 @@ if !quote.VerifyMeasurements(expectedMREnclave, nil) { // 32 bytes each; nil ski
 info := quote.GetQuoteInfo() // MREnclave, MRSigner, ISVProdID, ISVSVN, ReportData
 ```
 
-**Gotchas:** verification is fully offline by design: it never contacts Intel or a PCCS, so the client does not reveal which server it is checking (it was built for a privacy VPN). As a result it does no revocation or TCB-status checking (no PCK CRLs, TCB info or QE identity collateral), and a quote from a revoked or out-of-date platform still passes. Do not add an online check unless that privacy property does not matter to you. Only quote v3 (SGX ECDSA) is supported, not EPID/IAS or TDX quotes. In a TLS client, run the check in `VerifyPeerCertificate`/`VerifyConnection` with `InsecureSkipVerify`, since these certificates are self-signed by the enclave.
+For TDX, `quote.IsTDX()` is true, `quote.TDReport` holds the TD report, and you pin the TD with `quote.VerifyTDMeasurements(expectedMRTD)` (48 bytes); `VerifyMeasurements` always returns false for TDX quotes. `echeck.ParseQuote(raw)` plus `quote.Verify()` checks a raw quote without a certificate. `VerifyQuoteAt` and `quote.VerifyAt` verify the PCK chain at a given time.
+
+The Rust port (`echeck = { version = "0.2", default-features = false }` for the library; `cargo install echeck` for the CLI, default feature `cli`) uses no OpenSSL and needs no RNG, and builds for wasm32 (use `verify_quote_at`/`Quote::verify_at` there, since there is no clock). API: `extract_quote` (PEM; also `extract_quote_from_der`), `verify_quote`, `verify_measurements`, `verify_td_measurements`, `Quote::from_bytes`, `Quote::verify`, `Quote::td_report`. MSRV 1.85. [vpnet-verifier](https://github.com/KarpelesLab/vpnet-verifier) uses the Rust crate to check the RA-TLS attestation of vp.net's WireGuard servers offline.
+
+**Gotchas:** verification is fully offline by design: it never contacts Intel or a PCCS, so the client does not reveal which server it is checking (it was built for a privacy VPN). As a result it does no revocation or TCB-status checking (no PCK CRLs, TCB info or QE identity collateral), and a quote from a revoked or out-of-date platform still passes. Do not add an online check unless that privacy property does not matter to you. The Rust crate has the same offline scope (no QE identity, TCB status or revocation checks). Quote versions 3 to 5 are supported for SGX and TDX; EPID/IAS quotes (versions 1 and 2) are not. In a TLS client, run the check in `VerifyPeerCertificate`/`VerifyConnection` with `InsecureSkipVerify`, since these certificates are self-signed by the enclave.
 
 ### anyhash
 **Repo:** https://github.com/KarpelesLab/anyhash · **Module:** `github.com/KarpelesLab/anyhash` · **License:** MIT · stdlib only
@@ -429,7 +451,19 @@ Base58 with no dependencies. Provides the Bitcoin and Flickr alphabets (`base58.
 
 Bech32 (BIP-173), Bech32m (BIP-350) and CashAddr, plus segwit helpers (`SegwitAddrDecode`).
 
-Rust-only blockchain repos listed in the profile: `libwallet`, `erigon-seg`; `chiefsplitter` now lives in [TibaneLabs](https://github.com/TibaneLabs/chiefsplitter).
+### rlp
+**Repo:** https://github.com/KarpelesLab/rlp · **Module:** `github.com/KarpelesLab/rlp` · **License:** MIT · no dependencies
+
+Ethereum Recursive Length Prefix encoding. `rlp.Encode(nonce, gasPrice, 21000, to, value, []byte{})` accepts integers, `*big.Int`, byte slices, strings and nested lists. `rlp.Decode(buf)` returns `[]any` whose items are `[]byte` or nested `[]any`; convert integers with `rlp.DecodeUint64`. `DecodeOne` returns one item and the remaining bytes. Non-canonical encodings are rejected when decoding.
+
+**Gotchas:** negative values are refused. Decoding yields raw bytes only, not typed structs.
+
+### massalib
+**Repo:** https://github.com/KarpelesLab/massalib · **Module:** `github.com/KarpelesLab/massalib` · **License:** MIT · Go 1.25+
+
+Library for the [Massa](https://massa.net/) blockchain. `massalib.DecodeAddress("AU...")` parses user (`AU`) and smart-contract (`AS`) addresses with base58check validation; `PublicKey` parses Ed25519 keys and derives the address (`AsAddress`). `Operation` builds, hashes, serializes and signs transfers, roll buy/sell and smart-contract execute/call: `op.Sign(massalib.MainNet, key)` takes a `crypto.Signer`. `massalib.New(target, grpcOpts...)` connects to a node's gRPC API (`GetStatus`, `SendOperations`, `GetSlotTransfers` streaming, and `Public()` for the full public service client); the generated protobuf types are in `massalib/massagrpc`. Chain IDs are constants (`MainNet`, `BuildNet`, `SecureNet`, `LabNet`, `Sandbox`). Depends on gRPC and protobuf. For Massa addresses across many chains in one API, `outscript` also supports Massa.
+
+Rust-only blockchain repos listed in the profile: `libwallet`, `erigon-seg`, `wltemu`; `chiefsplitter` now lives in [TibaneLabs](https://github.com/TibaneLabs/chiefsplitter).
 
 ## Filesystems & storage
 
@@ -625,6 +659,13 @@ Flexible conversion between types (`As`, `Assign`), `map[string]any` to struct w
 
 Auto-updater for binaries built with KLB's make-go pipeline. Calling `goupd.AutoUpdate(false)` checks for updates hourly or on SIGHUP, supports release channels, and replaces the binary atomically. Only useful with that release infrastructure. The Rust successor is `rsupd`.
 
+### bgrun
+**Repo:** https://github.com/KarpelesLab/bgrun · **Module:** `github.com/KarpelesLab/bgrun` (CLI + client package `bgrun/bgclient`) · **License:** MIT · Go 1.24+
+
+Runs a command in the background under a small daemon and controls it over a Unix socket in `$XDG_RUNTIME_DIR` (or `/tmp/.bgrun-<uid>`). It can give the program a pseudo-terminal, supports several clients at once, attach/detach of output, stdin writes, signals, resize and wait, and exports the current terminal screen as plain text, Markdown or HTML (it has its own terminal emulator). Install the CLI with `go install github.com/KarpelesLab/bgrun@latest`. From Go, `bgclient.New(pid)` or `bgclient.Connect(socketPath)` returns a client with `WriteStdin`, `SendSignal`, `Resize`, `Attach`, `Wait`, `GetScreen` and `ExportPlainText`/`ExportMarkdown`/`ExportHTML`. The wire format is in PROTOCOL.md.
+
+**Gotchas:** Unix only (Unix sockets, PTYs).
+
 ### Small utilities
 - **uhash** (MIT, CLI): runs many hash algorithms in parallel over one read of stdin, a file or a URL. `go install github.com/KarpelesLab/uhash@latest`.
 - **bitmap** (no license file, **archived**): bitmaps, with atomic operations.
@@ -632,3 +673,13 @@ Auto-updater for binaries built with KLB's make-go pipeline. Calling `goupd.Auto
 - **weak** (MIT): a generic weak-reference `weak.Map` and `weak.Ref`. Since Go 1.24, prefer the stdlib `weak` package for new code.
 - **textutil** (MIT): word wrapping, forked from mitchellh/go-wordwrap.
 - **rndstr** (BSD-3-Clause, Go 1.24+): random strings. Use `SimpleReader` with `crypto/rand.Reader` for secrets.
+- **ringslice** (MIT, Go 1.23+): generic version of ringbuf. `w, _ := ringslice.New[T](size)`; readers that fall behind lose data (`Reader`, `BlockingReader`, `BlockingCurrentReader`).
+- **idlock** (BSD-3-Clause): lock by key. `l := idlock.New[string]()`; `l.Lock("user:1", "account:2")` takes several keys atomically (only when all are free), plus `TryLock` and `LockContext`. Any comparable key type.
+- **replvar** (MIT, Go 1.27+): evaluates `{{expr}}` templates against values in a `context.Context`: field access, arithmetic/bitwise/logical/comparison operators, string literals and `{{var|filter}}` filters (`RegisterFilter`). `replvar.Replace(ctx, s, mode)` for one-shot use; `ParseString` to compile once and resolve many times. Requires Go 1.27 because it uses `encoding/json/v2`.
+- **emitter** (MIT): pub/sub events on channels. `h := emitter.New(); ch := h.On("topic"); h.Emit(ctx, "topic", 42)`; read arguments with `emitter.Arg[int](ev, 0)`. Emit respects context deadlines. Also provides cheap one-shot triggers (`h.Push(name)` / `h.Trigger(name)`).
+- **shutdown** (MIT): process-wide graceful shutdown. Call `shutdown.SetupSignals()` early, register cleanups with `shutdown.Defer(f)` (run in LIFO order), start workers with `shutdown.Go(fn...)` (a returned error triggers shutdown), and end `main` with `shutdown.Wait()`. Global state: one per process.
+- **pararun** (MIT): bounded parallel runner. `r := pararun.New(n)`; `r.Run(f)`, `r.TryRun(f)`, `r.RunCtx(ctx, f)`, and `pararun.ForEach(r, slice, cb)`, which stops on the first error.
+- **limitlistener** (MIT): wraps a `net.Listener` so `Accept` blocks once N connections are open (`limitlistener.New(l, 128)`). Works with `http.Server`. `NewLimiter` gives the same counter standalone.
+- **fileutil** (MIT): atomic file writes. `fileutil.Put(name, data, perm)` writes only if the content differs and reports whether it changed; `WriteFileReader` writes through a `~`-suffixed temp file; `TarExtract(r, dir)` unpacks a tar stream.
+- **ldcache** (MIT): reads, edits and writes glibc `ld.so.cache` files (`glibc-ld.so.cache1.1`, either byte order; old-format headers are skipped). `ldcache.Open("/etc/ld.so.cache")` returns a `*File` with `Entries`; after changes call `Unique()` if needed and `sort.Sort(f.Entries)` (glibc's version-aware order; ld.so binary-searches the table, so an unsorted cache hides libraries), then `SaveAs` or `WriteTo`.
+- **retlsfetch** (MIT, experimental): records an HTTPS exchange (raw TLS bytes and the random data used) with `NewSaver(w).Get(url)` so it can be replayed later with `NewLoader(r)`, as evidence that the content came from that server.

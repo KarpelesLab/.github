@@ -1,23 +1,28 @@
 # Systems & Toolchain
 
-Low-level pure-Rust infrastructure: an OS kernel (kintane), three ways to run without libc (purestd, fullrust, rustlibc), a compiler back-end framework (latticefoundry), a standalone linker (qld) and assembler (rsasm), an HDL compiler (reticle), a byte-exact decompiler/recompiler (univdreams), a multi-machine emulator (rsemu), and a pseudocode-to-JS/Python transpiler (algoc). Most are independent projects; the exceptions are purestd and fullrust, which are built to work together, and the latticefoundry chain (lode → latticefoundry → rsasm/qld). The libc story in brief: **purestd** is a `std`-shaped library built on raw syscalls; **fullrust** is (a) a patched rustc whose *real* `std` uses raw syscalls, shipped as a Docker image or GitHub Action, and (b) the small runtime crate plus `cargo fullrust` that make purestd programs fully libc-free; **rustlibc** runs the other way and gives **C** programs a libc written in Rust. For loading shared libraries at run time, **dlsym** is a memory-safe `dlopen`/`LoadLibrary` wrapper with a C-header binding generator, and **dldota** lets static or libc-free (fullrust) binaries load system libraries by booting the system's own `ld.so`; dlsym uses dldota on the fullrust target. latticefoundry builds on z3rs/puremp and uses rsasm (behind `lf-as`) and qld (behind `lf-ld`); [lode](#lode) is a language whose compiler targets latticefoundry. qld and rsasm are also general-purpose drop-in replacements for GNU ld and GNU as.
+Low-level pure-Rust infrastructure: an OS kernel (kintane), three ways to run without libc (purestd, fullrust, rustlibc), a zero-dependency OS-services layer (oscall), a compiler back-end framework (latticefoundry), a standalone linker (qld) and assembler (rsasm), an HDL compiler (reticle), a byte-exact decompiler/recompiler (univdreams), a multi-machine emulator (rsemu), a translation validator that proves Cortex-M machine code matches its C source (cverif, applied to hardware-wallet firmware by cverif-hww), and a pseudocode-to-JS/Python transpiler (algoc). Most are independent projects; the exceptions are purestd and fullrust (built to work together, a path fullrust has since retired), the latticefoundry chain (lode → latticefoundry → rsasm/qld), and cverif-hww, which runs cverif. The libc story in brief: **purestd** is a `std`-shaped library built on raw syscalls; **fullrust** is a patched rustc whose *real* `std` uses raw syscalls, shipped as a Docker image or GitHub Action (its old runtime crate and `cargo fullrust`, which made purestd programs libc-free, are retired); **oscall** is a `no_std`, zero-dependency API for files, memory, sockets and processes over raw Linux syscalls, macOS, Windows and WASI, which also runs in fullrust binaries; **rustlibc** runs the other way and gives **C** programs a libc written in Rust. For loading shared libraries at run time, **dlsym** is a memory-safe `dlopen`/`LoadLibrary` wrapper with a C-header binding generator, and **dldota** lets static or libc-free (fullrust) binaries load system libraries by booting the system's own `ld.so`; dlsym uses dldota on the fullrust target. latticefoundry builds on z3rs/puremp and uses rsasm (behind `lf-as`) and qld (behind `lf-ld`); [lode](#lode) is a language whose compiler targets latticefoundry. qld and rsasm are also general-purpose drop-in replacements for GNU ld and GNU as.
 
 ## Quick pick
 
 | Need | Use |
 |------|-----|
-| Build an unmodified Rust crate into a fully static, libc-free Linux x86-64 binary | [`fullrust`](#fullrust) (Docker image / GitHub Action) |
+| Build an unmodified Rust crate into a fully static, libc-free Linux binary (x86-64, aarch64, i686, armv7) | [`fullrust`](#fullrust) (Docker image / GitHub Action) |
 | A `std`-like API over raw syscalls for a `#![no_std]` program, zero deps | [`purestd`](#purestd) |
 | A libc (`libc.a`/`.so`) written in Rust for C programs | [`rustlibc`](#rustlibc) |
+| One API for files, mmap, sockets, polling and processes on Linux (no libc), macOS, Windows and WASI, no deps | [`oscall`](#oscall) |
 | Load a shared library at run time with borrow-checked symbols, or generate run-time-loaded bindings from a C header | [`dlsym`](#dlsym) |
-| Load system `.so` libraries from a static or libc-free Linux x86_64 binary | [`dldota`](#dldota) |
+| Load system `.so` libraries from a static or libc-free Linux binary (x86_64, aarch64, i686, armv7) | [`dldota`](#dldota) |
 | A fast, GNU-ld-compatible linker, or linking in-process from Rust | [`qld`](#qld) |
 | Assemble GNU as / NASM / vendor syntax for about 20 CPU families, from a CLI or a library | [`rsasm`](#rsasm) |
 | Compile, simulate, synthesize or formally verify Verilog/VHDL, or program an FPGA | [`reticle`](#reticle) |
 | Decompile an ELF/PE/Mach-O/NE binary to editable source that recompiles byte for byte | [`univdreams`](#univdreams) |
 | Call exports of a 32-bit Windows DLL from Rust in a sandbox | [`univdreams`](#univdreams) (`univdreams::emulator`) |
 | Decompile, edit and recompile a deployed EVM contract | [`univdreams`](#univdreams) (`ud evm`) |
-| Emulate NES/Game Boy/SMS/Amiga/Mac/PC/RISC-V/AArch64 machines, or embed an emulator | [`rsemu`](#rsemu) |
+| Emulate NES/SNES/Game Boy/SMS/Amiga/Mac/PC/RISC-V/AArch64 machines or ARM microcontroller boards, or embed an emulator | [`rsemu`](#rsemu) |
+| Prove that a Cortex-M firmware's machine code matches its C source, or find the function that differs | [`cverif`](#cverif) |
+| Prove that a C function compiled to constant-time machine code (no secret-dependent branches/addresses) | [`cverif`](#cverif) (`--constant-time`, `include/cverif.h`) |
+| Is a new build of a firmware observably equivalent to the old one? | [`cverif`](#cverif) (`--compare`) |
+| Check whether a published Trezor/OneKey/KeepKey firmware matches its source (results or re-run) | [`cverif-hww`](#cverif-hww) |
 | An LLVM-like compiler back end (SSA IR, optimizer, x86-64 codegen, linker) | [`latticefoundry`](#latticefoundry) |
 | Experimental systems language compiler (proven-safe integer arithmetic, no runtime) on LatticeFoundry | [`lode`](#lode) |
 | Write crypto/codec code once in a DSL and generate JavaScript and Python | [`algoc`](#algoc) |
@@ -62,8 +67,8 @@ kbuild randconfig-build --count 20 --seed 1
 
 A `std` replacement written in pure Rust that **never calls libc**. Every OS operation is a direct syscall (or a WASI import on wasm). It is `#![no_std]`, built on `core` + `alloc` only, has **zero dependencies**, and brings its own allocator (mmap free-list), SipHash-1-3 `HashMap`/`HashSet`, threads (clone+futex; Mach threads on macOS), `net` with its own DNS resolver (no NSS), `process::Command`, `sync`, `fs`, `time`, `path`, and `os::fd`/`os::unix`. Module paths mirror `std`, so aliasing it as `std` lets ordinary `use std::...` code resolve.
 
-**Use it when:** you want a `std`-shaped API in a `#![no_std]` binary without libc, or a libc-free static binary together with [fullrust](#fullrust).
-**Don't use it when / limits:** you just want a static binary from an ordinary crate. Use the fullrust toolchain for that; it needs no code changes. purestd supplies only `std`. The process entry point (`_start`) and the `mem*`/unwind symbols come from libc/crt0 in a normal build, or from the `fullrust` runtime crate in a libc-free build. The WASI build has a reduced surface (no threads, fs, sockets or processes). x86_64-macOS has no threads.
+**Use it when:** you want a `std`-shaped API in a `#![no_std]` binary without libc.
+**Don't use it when / limits:** you just want a static binary from an ordinary crate. Use the fullrust toolchain for that; it needs no code changes. purestd supplies only `std`. The process entry point (`_start`) and the `mem*`/unwind symbols come from libc/crt0 in a normal build, or from the (now retired and yanked) `fullrust` runtime crate in a libc-free build. The WASI build has a reduced surface (no threads, fs, sockets or processes). x86_64-macOS has no threads.
 
 **Add it:**
 ```toml
@@ -92,37 +97,37 @@ fn main() {
     println!("hello from purestd");
 }
 
-purestd::entry!(main);   // emits C `main`; crt0 or fullrust's _start calls it
+purestd::entry!(main);   // emits C `main`; crt0 calls it
 ```
 
 **Gotchas:**
 - `panic = "abort"` is expected.
-- For a fully libc-free link, add `extern crate fullrust;` and build with `cargo fullrust --runtime build` (see [fullrust](#fullrust)).
+- The libc-free link path (`extern crate fullrust;` + `cargo fullrust --runtime build`) is retired: both crates are yanked, and fullrust's README lists the purestd approach as retired. For a libc-free static binary, build the program with the [fullrust](#fullrust) toolchain image instead.
 
 ## fullrust
 
-**Repo:** https://github.com/KarpelesLab/fullrust · **Crates:** `fullrust` (crates.io `0.2.0`, runtime), `cargo-fullrust` (crates.io `0.1.2`, cargo subcommand); the main deliverable is the Docker image `ghcr.io/karpeleslab/fullrust` · **License:** MIT OR Apache-2.0 · **Status:** usable. Linux x86-64 only.
+**Repo:** https://github.com/KarpelesLab/fullrust · **Deliverable:** the Docker image `ghcr.io/karpeleslab/fullrust` and the GitHub Action (the old `fullrust` and `cargo-fullrust` crates are retired and every version is yanked on crates.io) · **License:** MIT OR Apache-2.0 · **Status:** usable. Linux on x86-64, aarch64, i686 and armv7 (hard-float).
 
-It compiles **unmodified Rust crates** into fully static, libc-free ELF binaries: no `PT_INTERP`, no `.dynamic`, no `NEEDED`. It is a patched rustc with a built-in `x86_64-unknown-linux-fullrust` target, whose real `std` has a raw-syscall platform backend (the Go "no-cgo" model). Threads, TLS, fs, `process::Command`, TCP/UDP with its own DNS resolver, unwinding panics and symbolized backtraces (pure-Rust unwinder) all work. The image auto-patches `getrandom` and `socket2`, so `rand`, `uuid`, `mio` and tokio-style stacks build.
+It compiles **unmodified Rust crates** into fully static, libc-free ELF binaries: no `PT_INTERP`, no `.dynamic`, no `NEEDED`. It is a patched rustc with built-in `x86_64-`, `aarch64-` and `i686-unknown-linux-fullrust` and `armv7-unknown-linux-fullrusteabihf` targets (x86-64 is the default), whose real `std` has a raw-syscall platform backend (the Go "no-cgo" model). Threads, TLS, fs, `process::Command`, TCP/UDP with its own DNS resolver, unwinding panics and symbolized backtraces (pure-Rust unwinder) all work. The image auto-patches `getrandom` and `socket2`, so `rand`, `uuid`, `mio` and tokio-style stacks build.
 
 **Use it when:** you want a single static binary that depends only on the kernel, for release artifacts, scratch containers or minimal systems, with no source changes.
-**Don't use it when / limits:** you need FFI into C libraries (it fails at link time, by design), dynamic linking, or a target other than Linux x86-64. `cfg(unix)` is **false** on this target: `std::os::unix` is absent, and `std::os::fd` plus `std::os::fullrust` replace it. The `libc`/`nix` crates are unavailable.
+**Don't use it when / limits:** you need FFI into C libraries (it fails at link time, by design), dynamic linking, or a non-Linux target. armv7 is `panic = abort` (no unwinding). `cfg(unix)` is **false** on these targets, so crates gated on `cfg(unix)` do not see the Unix code, but `std::os::unix`/`std::os::linux` exist (`std::os::fullrust::{ffi, process}` re-export them). The `libc`/`nix` crates are unavailable.
 
 **Run it (GitHub Action):**
 ```yaml
 - uses: actions/checkout@v6
 - uses: KarpelesLab/fullrust@master
   with:
-    args: --release --bin myapp          # inputs: command, args, working-directory, image, no-ecosystem
+    args: --release --bin myapp          # inputs: command, args, target, working-directory, image, no-ecosystem
 # output: target/x86_64-unknown-linux-fullrust/release/myapp
 ```
 
 **Run it (Docker, locally or as a `container:` job):**
 ```sh
 docker run --rm -v "$PWD":/src ghcr.io/karpeleslab/fullrust:latest build --release
-# test / run / clippy work the same; tags :1.88 … :1.98, :latest, immutable :<minor>-<commit>
+# test / run / clippy work the same; tags :1.91 … :1.100, :latest, immutable :<minor>-<commit>; -e CARGO_BUILD_TARGET=aarch64-unknown-linux-fullrust for another target
 ```
-The action defaults to `:1.88`. Set `image: ghcr.io/karpeleslab/fullrust:1.98` (or pin `:<minor>-<commit>` / a digest) to get a newer Rust or a reproducible build.
+The action defaults to `:latest` (currently Rust 1.100). Pin `image: ghcr.io/karpeleslab/fullrust:1.99` or an immutable `:<minor>-<commit>` / digest for a reproducible build. Only the 10 newest Rust minors get fixes. Rebuild with a current image if you used one from before 2026-12-01: older builds leaked the stack of every unjoined thread (issue #6), and 1.95–1.98 builds before the fix turned `process::exit(N)` into an abort.
 
 **Raw syscalls / exec on this target** (replaces `libc`/`nix`, guard with `#[cfg(target_os = "fullrust")]`):
 ```rust
@@ -134,9 +139,7 @@ let tid = unsafe { syscall::syscall0(nr::GETTID) }?;
 let err = Command::new("/bin/sh").arg0("sh").args(["-c", "echo hi"]).exec();
 ```
 
-**The crates (purestd path, no Docker):**
-- `fullrust` provides `_start`, the `mem*`/`strlen` intrinsics, `getauxval` (aarch64) and an `_Unwind_Resume` stub for [purestd](#purestd) programs (`extern crate fullrust;` + `purestd::entry!(main)`).
-- `cargo install cargo-fullrust`, then `cargo fullrust build --release`. Zero-touch mode builds a cached sysroot whose `std` is purestd; needs nightly + `rust-src`. `cargo fullrust --runtime build` is for explicit `#![no_std]` + purestd + fullrust crates (`--stable` uses precompiled core/alloc).
+**Retired:** the `fullrust` runtime crate and the `cargo fullrust` subcommand (purestd path) are no longer maintained and are yanked on crates.io; use the image or the Action.
 
 ## rustlibc
 
@@ -161,9 +164,50 @@ make hello ARCH=aarch64-unknown-linux-gnu # cross-build
 - crate-type `staticlib` + `cdylib` + `rlib`. C symbols are exported with `#[cfg_attr(not(test), unsafe(no_mangle))]`.
 - Real today: `string.h`, `ctype.h`, the `printf` family (floats best-effort), `strtol`/`qsort`/`bsearch`, `malloc` family, `unistd`/`fcntl`/`stat`/`mman`/`dirent`/`poll`/`wait`, `setjmp`/`longjmp`.
 
+## oscall
+
+**Repo:** https://github.com/KarpelesLab/oscall · **Crate:** `oscall` (crates.io `0.1.1`) · **License:** MIT · **MSRV:** 1.95, edition 2024 · **Status:** early but broad and tested in CI on every listed OS; the README warns the API may still change between 0.x releases.
+
+A low-level, cross-platform interface to operating-system services with **no dependencies** (not `libc`, not `windows-sys`, not `rustix`): every syscall number, structure layout and import is declared in the crate. Backends: raw system calls on Linux (x86_64, x86, aarch64, arm, riscv64, riscv32) and on [fullrust](#fullrust) binaries (`target_os = "fullrust"`), `libSystem` on macOS, `kernel32`/`ntdll`/`ws2_32` on Windows, WASI preview 1 on wasm32. It sits below `std`: no buffering, no hidden allocation, no global state; each call maps onto one OS operation. Modules: `mem` (page size, mappings, protection, reservations), `io` (read/write on any handle, positional/vectored, pipes; io_uring in `io::linux`, overlapped I/O and IOCP in `io::windows`, POSIX AIO in `io::macos`), `fs`, `time`, `rand`, `sync` (wait/wake on an address), `thread`, `net` (IPv4/IPv6/Unix sockets, interfaces, name resolution with its own DNS client where the system has none), `event` (`poll` and a `Poller` over epoll/kqueue/IOCP), `process` (spawn, wait, kill; Linux namespaces, cgroups, capabilities, seccomp filters; Windows job objects). Portable functions behave the same everywhere; OS-only features live in modules named after the OS (`fs::unix`, `net::linux`, `mem::linux::remap`). `oscall::raw` exposes the raw syscall layer (`unsafe`).
+
+**Use it when:** you need portable OS calls at the bottom of a dependency graph, in `no_std` code, or in a libc-free (fullrust) binary; or you want io_uring/IOCP without a runtime crate.
+**Don't use it when / limits:** you want buffered, `std::fs`-style convenience (none here). On WASI, what WASI lacks (mmap, sockets, processes) returns `ErrorKind::Unsupported`. fullrust has no RISC-V target yet. Threads it creates on Linux cannot allocate (see `docs/plan.md`).
+
+**Add it:**
+```toml
+[dependencies]
+oscall = "0.1"                                           # default = ["std"] (std conversions; implies alloc)
+# oscall = { version = "0.1", default-features = false }               # no_std, no alloc
+# oscall = { version = "0.1", default-features = false, features = ["alloc"] }   # long paths, dir listings
+```
+
+**Key features / cargo features:** `std` (default: conversions to/from `std::io::Error`, `OwnedFd`/`OwnedHandle`, `Path`), `alloc` (calls that must allocate). Without them the crate is `no_std`.
+
+**Example (verified: built against crates.io 0.1.1 and run on Linux x86_64):**
+```rust
+use oscall::{fs, io};
+
+fn main() -> Result<(), oscall::Error> {
+    let options = fs::OpenOptions::new().write(true).create(true).truncate(true);
+    let file = fs::open("hello.txt", &options)?;
+    io::write(&file, b"hello\n")?;
+
+    let f = fs::open("hello.txt", &fs::OpenOptions::new().read(true))?;
+    let mut buf = [0u8; 8];
+    let n = io::read(&f, &mut buf)?;
+    assert_eq!(&buf[..n], b"hello\n");
+    Ok(())
+}
+```
+
+**Gotchas:**
+- Functions take handles (`impl AsHandle`), not methods on a file type: `io::write(&file, ..)`, not `file.write(..)`.
+- Handles convert to and from the system's raw handles, so anything oscall lacks can be done next to it with the same errors.
+- Some tests need a single-threaded process or a VM (`scripts/vm.sh`); `cargo test` alone does not run everything.
+
 ## dlsym
 
-**Repo:** https://github.com/KarpelesLab/dlsym · **Crate:** `dlsym` (crates.io `0.1.0`; `dlsym-gen` binary behind the `codegen` feature) · **License:** MIT · **Status:** usable; already used by oxinfer, puressh (security keys, PKCS#11) and OxideAV's hardware bridges (`oxideav-mjpeg`, `oxideav-vaapi`). MSRV 1.95
+**Repo:** https://github.com/KarpelesLab/dlsym · **Crate:** `dlsym` (crates.io `0.1.1`; `dlsym-gen` binary behind the `codegen` feature) · **License:** MIT · **Status:** usable; already used by oxinfer, puressh (security keys, PKCS#11) and OxideAV's hardware bridges (`oxideav-mjpeg`, `oxideav-vaapi`). MSRV 1.95
 
 Run-time dynamic library loading (`dlopen`/`dlsym`, `LoadLibrary`/`GetProcAddress`) with the safety guarantee that matters most: a symbol borrows its library, so the borrow checker rejects unloading a library while a symbol from it is alive. Symbols don't deref to raw pointers (functions are called with `call((args,))`, variadics with `with(|f| f(..))`), only `unsafe extern` function pointers and raw data pointers can be requested, and a null symbol (`NullSymbol`) is told apart from a missing one (`SymbolNotFound`). `ArcSymbol` (from `Library::get_arc`) and `Library::leak` give owned and `'static` symbols without `transmute`. The `library!` macro binds a whole API in `unsafe extern` block syntax, resolving every non-`#[optional]` symbol at construction. On the libc-free [`fullrust`](#fullrust) target it loads through [`dldota`](#dldota) with the same code.
 
@@ -191,7 +235,7 @@ let cos = unsafe { libm.get::<unsafe extern "C" fn(f64) -> f64>(c"cos")? };
 assert_eq!(unsafe { cos.call((0.0,)) }, 1.0);
 // drop(libm) here would not compile: `cos` borrows it.
 ```
-Also `Library::open_first([..])`, `Library::this()`, `dlsym::library_filename("z")`, `AddressInfo::of(ptr)`, and `os::unix::OpenOptions` / `os::windows::OpenOptions` for loader flags.
+Also `Library::open_first([..])`, `Library::this()`, `dlsym::library_filename("z")`, `AddressInfo::of(ptr)`, and `os::unix::OpenOptions` / `os::windows::OpenOptions` for loader flags. `Library::wrap(fnptr)` / `wrap_arc` (0.1.1) turn a function pointer that foreign code returned at run time into a `Symbol` tied to the library; on fullrust this is required before calling such a pointer.
 
 **Gotchas:**
 - `dlsym-gen` itself needs a libclang at run time (`--libclang`, `$LIBCLANG_PATH`, `llvm-config`, or the usual install paths). The generated bindings do not.
@@ -200,12 +244,12 @@ Also `Library::open_first([..])`, `Library::this()`, `dlsym::library_filename("z
 
 ## dldota
 
-**Repo:** https://github.com/KarpelesLab/dldota · **Crate:** `dldota` (crates.io `0.1.1`; also a static C library `libdldota.a` with `include/dldota.h`) · **License:** MIT · **Status:** working on Linux x86_64 (glibc and musl systems). aarch64 is not implemented: the README's "Supported" line lists it, but the aarch64 boot and trampoline code is `unreachable!()`. MSRV 1.95
+**Repo:** https://github.com/KarpelesLab/dldota · **Crate:** `dldota` (crates.io `0.1.3`; also a static C library `libdldota.a` with `include/dldota.h`) · **License:** MIT · **Status:** working on Linux x86_64, aarch64, i686 and armv7 hard-float (glibc and musl systems; 0.1.3, 2026-11-30). MSRV 1.95
 
 Lets a **statically linked** program (including a libc-free [`fullrust`](#fullrust) binary) load the host system's shared libraries. It maps the system's own dynamic loader (`ld-linux-*.so`, `ld-musl-*.so`) into the process, boots it as the kernel would, and exposes its `dlopen`/`dlsym`. Calls into loaded code go through trampolines that switch the thread pointer, so the host runtime and the system libc coexist; a per-context heap serves every foreign allocation, and a context can be unloaded. It has no dependencies. [`dlsym`](#dlsym) uses it automatically on the fullrust target, so most code should go through dlsym rather than call dldota directly.
 
 **Use it when:** a fully static or libc-free Linux binary still needs an optional system library (GPU driver, audio, codecs) at run time.
-**Don't use it when / limits:** you are on aarch64 or any non-Linux OS (it refuses to compile off Linux), or your program is dynamically linked anyway (use `dlsym`). `docs/design.md` lists the known hazards of running two libcs in one process.
+**Don't use it when / limits:** you are on a non-Linux OS (it refuses to compile off Linux) or another architecture, or your program is dynamically linked anyway (use `dlsym`). `docs/design.md` lists the known hazards of running two libcs in one process.
 
 **Add it:**
 ```toml
@@ -226,6 +270,8 @@ let version = unsafe {
 let v = unsafe { std::ffi::CStr::from_ptr((*version)()) }; // Symbol derefs to the trampoline
 ```
 `Context::builder().interpreter(path).env(vars).build()` picks the loader and environment, `ctx.callback(f)` wraps a host function for foreign code, `ctx.heap_usage()` reports the foreign heap, and `ctx.unload()` tears the context down. Set `DLDOTA_DEBUG=1` to trace to stderr.
+
+Since 0.1.2 each host thread gets its own foreign thread (its own `errno` and TLS), so host threads can call foreign code concurrently, and `ctx.foreign(fnptr)` wraps a function pointer that foreign code returned at run time (dlsym's `Library::wrap` uses it).
 
 ## latticefoundry
 
@@ -389,9 +435,9 @@ if !asm.finish() || asm.diags().has_errors() {
 
 ## reticle
 
-**Repo:** https://github.com/KarpelesLab/reticle · **Crate:** `reticle` (crates.io `0.0.8`) · **License:** MIT · **Status:** early. The full pipeline runs end to end, and designs have been run on real FPGAs (Basys 3/Artix-7, Cynthion/ECP5, Tang Primer 20K/Gowin, and the programmable logic of a Zynq UltraScale+ ZCU104).
+**Repo:** https://github.com/KarpelesLab/reticle · **Crate:** `reticle` (crates.io `0.0.9`) · **License:** MIT · **Status:** early. The full pipeline runs end to end, and designs have been run on real FPGAs (Basys 3/Artix-7, Cynthion/ECP5, Tang Primer 20K/Gowin, an iCE40UP5K board, and the programmable logic of a Zynq UltraScale+ ZCU104).
 
-A from-scratch **Verilog-2005/SystemVerilog and VHDL-2008 compiler**. The default build has **zero dependencies** and a sans-I/O library core; `unsafe` is denied except in the C ABI and wasm modules. Both languages lower to one IR, which feeds a 4-state event-driven simulator (VCD/FST, SVA/PSL subset, coverage), synthesis (FF/memory/FSM inference, AIG optimizer, LUT and standard-cell mapping), formal verification (in-crate CDCL SAT: BMC, k-induction, equivalence), static timing and CDC analysis, and FPGA/ASIC back ends. It also has an IP manifest/registry system, formatters, an LSP server, an HTML schematic viewer, a C ABI and a WASM build. It can write Xilinx 7-series (Project X-Ray), Zynq UltraScale+ (Project U-Ray; a `.bin` for Linux's FPGA manager, with the clock network still borrowed from the board's PYNQ image via `--borrow-clock`), ECP5 (Trellis) and Gowin (Apicula) bitstreams, and program boards over JTAG with no vendor tools. 7-series mapping covers DSP48E1, PLLE2/MMCME2, block RAM, XADC and LVDS. IP dependencies resolve into a lock file (`reticle build --locked` fails instead of rewriting it). Since 0.0.8, 7-series timing uses a delay model fitted against Vivado at the part's speed grade (`--speed-grade`), and synthesis follows Vivado's netlist choices by default (`--synthesis vivado`; `--synthesis legacy` restores the earlier netlist).
+A from-scratch **Verilog-2005/SystemVerilog and VHDL-2008 compiler**. The default build has **zero dependencies** and a sans-I/O library core; `unsafe` is denied except in the C ABI and wasm modules. Both languages lower to one IR, which feeds a 4-state event-driven simulator (VCD/FST, SVA/PSL subset, coverage), synthesis (FF/memory/FSM inference, AIG optimizer, LUT and standard-cell mapping), formal verification (in-crate CDCL SAT: BMC, k-induction, equivalence), static timing and CDC analysis, and FPGA/ASIC back ends. It also has an IP manifest/registry system, formatters, an LSP server, an HTML schematic viewer, a C ABI and a WASM build. It can write Xilinx 7-series (Project X-Ray), Zynq UltraScale+ (Project U-Ray; a `.bin` for Linux's FPGA manager, with the clock network still borrowed from the board's PYNQ image via `--borrow-clock`), ECP5 (Trellis), Gowin (Apicula) and, since 0.0.9, iCE40 (Project IceStorm; timing-driven place and route, checked on a real iCE40UP5K including its DSP, PLL and RAM blocks) bitstreams, and program boards over JTAG (or, for FTDI iCE40 boards, SPI and the configuration flash with `reticle program --ice40`) with no vendor tools. 7-series mapping covers DSP48E1, PLLE2/MMCME2, block RAM, XADC and LVDS. IP dependencies resolve into a lock file (`reticle build --locked` fails instead of rewriting it). Since 0.0.8, 7-series timing uses a delay model fitted against Vivado at the part's speed grade (`--speed-grade`), and synthesis follows Vivado's netlist choices by default (`--synthesis vivado`; `--synthesis legacy` restores the earlier netlist).
 
 **Use it when:** you want to lint, simulate, synthesize or formally check HDL from Rust or the command line, write HDL testbenches as Rust `#[test]`s, or run an open FPGA flow without vendor tools.
 **Don't use it when / limits:** you need full-coverage vendor-grade P&R or timing closure. Parts of VHDL (VUnit/UVVM/OSVVM testbenches) are unsupported. Bitstream generation is proven only on small designs (for example, a carry chain does not yet route on 7-series). MSRV 1.89.
@@ -405,6 +451,8 @@ reticle synth --report --lut 4 --output netlist.rtl counter.vhd
 reticle verify --depth 20 --trace cex.vcd design.rtl
 reticle emit --format verilog netlist.rtl       # also VHDL, Yosys JSON, BLIF, EDIF
 reticle fpga --device ice40-hx1k-tq144 --constraints pins.rcf blinky.v   # netlist for nextpnr
+reticle fetch icestorm                     # once, for native iCE40 bitstreams (build with --features cli,icestorm)
+reticle program --ice40 --write-flash design.bin   # iCE40 over FT2232H SPI (needs --features program)
 reticle fpga --device xc7a35t-cpg236 --constraints b.rcf --bitstream out.bit top.v
 reticle fetch prjuray-db prjuray-db-2020   # once, for Zynq UltraScale+
 reticle fpga --device xczu7ev-ffvc1156 --constraints c.rcf --bitstream counter.bit --borrow-clock base.bit top.v
@@ -415,10 +463,10 @@ reticle fmt --write counter.v ; reticle lsp
 **Add it (library):**
 ```toml
 [dependencies]
-reticle = { version = "0.0.8", default-features = false, features = ["verilog", "sim"] }
+reticle = { version = "0.0.9", default-features = false, features = ["verilog", "sim"] }
 ```
 
-**Key features / cargo features:** `verilog`, `vhdl`, `sim`, `synth` (default together with `cli`); `formal`, `fpga`, `asic`, `timing`, `ip`, `lsp`, `cache`, `viewer`, `ffi`, `wasm`. Only `program` (adds `rawusb`) and `apicula` (adds `compcol`) pull in a dependency, and both are off by default.
+**Key features / cargo features:** `verilog`, `vhdl`, `sim`, `synth` (default together with `cli`); `formal`, `fpga`, `asic`, `timing`, `ip`, `lsp`, `cache`, `viewer`, `ffi`, `wasm`. Only `program` (adds `rawusb`), `apicula` and `icestorm` (each adds `compcol`) pull in a dependency, and all three are off by default.
 
 **Example:**
 ```rust
@@ -436,7 +484,7 @@ let ItemKind::Module(m) = &file.items[0].kind else { panic!() };
 assert_eq!(m.name.name, "m");
 ```
 
-**Gotchas:** the library never touches the filesystem, so feed sources through `SourceMap`. The `ip/` HDL library and the `examples/` directory (RISC-V SoC, 6502 computer, Apple II, NES) are in the repo but not in the published crate.
+**Gotchas:** the library never touches the filesystem, so feed sources through `SourceMap`. The `ip/` HDL library (CPU cores, an H.264 decoder, USB/SD hosts) and the `examples/` directory (RISC-V SoC, 6502 computer, Apple II, NES, SNES, N64) are in the repo but not in the published crate.
 
 ## univdreams
 
@@ -445,7 +493,7 @@ assert_eq!(m.name.name, "m");
 A compiler **and** decompiler suite. It decompiles a binary to `.ud` source whose directives pin the compiler's choices (encodings, layout, padding), so that recompiling reproduces the input **byte for byte**. Formats: ELF64 (x86-64, x86, aarch64; any other ELF machine round-trips with its code kept opaque), PE/COFF (MSVC/MinGW), thin Mach-O (x86-64, arm64), 16-bit Windows NE, raw 6502, and EVM bytecode (`ud evm <address|deploy tx hash>` fetches, decompiles, and recompiles a contract). It lifts to structured statements (if/switch/goto, calls with argument folding), reads DWARF signatures, and discovers functions via symtab, eh_frame, exports and signatures. It also includes a sandboxed **i386 Win32 emulator** and a Linux user-mode personality for static ELF guests (i386 wired today), with an optional KVM backend. Runs in the browser: https://karpeleslab.github.io/univdreams/. Dependencies include `iced-x86` and `gimli`, so it is not dependency-free.
 
 **Use it when:** you are reverse engineering or binary patching (edit a function, rebuild an otherwise identical binary), inspecting what a compiler emitted, editing a deployed EVM contract, or safely calling into a 32-bit Windows DLL (codecs, malware triage) from Rust.
-**Don't use it when / limits:** you need readable high-level C. Loops come out as `goto`, and there is no type or struct recovery without DWARF. It does not handle fat Mach-O, 32-bit Mach-O, 32-bit ARM, or packed/vectorized/LTO binaries. Editing a Mach-O invalidates its code signature.
+**Don't use it when / limits:** you need readable high-level C. Loops come out as `goto`, and there is no type or struct recovery without DWARF. Release 0.5.1 does not handle fat Mach-O, 32-bit Mach-O, 32-bit ARM, or packed/vectorized/LTO binaries (master adds fat Mach-O and ARM/Thumb disassembly, see the gotchas). Editing a Mach-O invalidates its code signature.
 
 **Install / run:**
 ```sh
@@ -477,20 +525,20 @@ Variants: `Guest::load_raw` (skip DllMain), `load_into`/`load_raw_into` (bring y
 
 **Gotchas:**
 - The 16 `ud-*` crates were folded into `univdreams` on 2026-10-05 and are frozen at 0.3.0 on crates.io. Code using `ud_emulator::Guest` or `cargo install ud-cli` should move to `univdreams::emulator::Guest` and `cargo install univdreams`.
-- Master (not yet released) adds disassembly of SLEIGH-covered architectures through a vendored SLEIGH engine with Ghidra's processor specs, and big-endian ELF files.
+- Master (not yet released; crates.io is still 0.5.1) adds a vendored SLEIGH engine with Ghidra's processor specs (124 of 126 languages compile) plus univdreams' own specs (C166, M32R, ARC, Alpha, S/390), so code for ARM/Thumb, MIPS, PowerPC, Hexagon and many embedded CPUs round-trips as pinned `@asm`; big-endian ELF; ARM64 PE and Mach-O code as `@asm`; **fat Mach-O** (each slice decompiled); CPU guessing for headerless images (`ud guess-arch`); and **firmware containers** decompiled to their structure with each payload decompiled on its own: UEFI capsules/flash images/firmware volumes, coreboot CBFS and FMAP, Intel HEX, S-records, U-Boot images, device trees, Qualcomm MBN, Android boot images, ar/tar/ZIP, gzip/xz/bzip2/LZMA streams (re-compressed byte-exact by ported encoders), DFU/UF2, PCI option ROMs, Award BIOS and VW/Audi FRF/ODX/SGO flash containers. The repo README still calls fat Mach-O and 32-bit ARM unsupported; `docs/roadmap.md` is current.
 
 ## rsemu
 
-**Repo:** https://github.com/KarpelesLab/rsemu · **Crate:** `rsemu` (crates.io `0.0.8`) · **License:** MIT · **Status:** early but it boots software it did not write: Linux on RISC-V/x86/AArch64 (including SMP), AmigaOS/Workbench on 8 Amiga models, FreeDOS on `pc-at`, and Macintosh Plus/Classic. NES passes AccuracyCoin 141/141. These OS boots are not run in CI because guest images are not shipped.
+**Repo:** https://github.com/KarpelesLab/rsemu · **Crate:** `rsemu` (crates.io `0.0.27`) · **License:** MIT · **Status:** early but it boots software it did not write: Linux on RISC-V/x86/AArch64 (including SMP) and on a Raspberry Pi Zero (`raspi0`, the SeedSigner OS card), AmigaOS/Workbench on 8 Amiga models, FreeDOS on `pc-at`, Macintosh Plus/Classic, released BitBox02 firmware to its UI, Raspberry Pi's own RP2350 mask ROM into pico-sdk firmware, and ESP-IDF app images on `esp32`/`esp32s3` (Blockstream Jade parts). NES passes AccuracyCoin 141/141. These boots are not run in CI because guest images are not shipped.
 
-A multi-platform emulator built on a generic framework: address spaces, clock-domain trees, buses, devices, a translation IR and JITs. Machines are described in **`.machine` files** rather than compiled in; 49 ship in `machines/`, including `q35-uefi`, the Armv8-M `stm32u575`/`stm32u585` (Cortex-M33, tested against ST's STM32U5 HAL) and `alphard-navi` (the Renesas R-Car Gen1 navigation computer of a Toyota Alphard). CPU cores: 6502/65C02, Z80, SM83, 8086/80386/x86-64, 68000–68040 + 68881, MIPS R3000, SH-4A, RISC-V RV64GC, ARMv5TE, ARMv7-A (Cortex-A9 with VMSAv7 MMU), ARMv7-M, Armv8-M (Cortex-M33), AArch64. It is conformance-measured against SingleStepTests, riscv-tests and others. The core is `no_std + alloc`, **zero dependencies by default**, deterministic (bit-reproducible, snapshot/rewind), with `unsafe` confined to a handful of modules. Execution engines are `interp`, `jit` (portable IR), `jit-host` (x86-64 native code) and `jit-wasm`. It also supports KVM acceleration via raw ioctls, a GDB stub, a C ABI, and `wasm32` (browser) builds.
+A multi-platform emulator built on a generic framework: address spaces, clock-domain trees, buses, devices, a translation IR and JITs. Machines are described in **`.machine` files** rather than compiled in; 92 ship in `machines/`, including `q35-uefi`, `snes-ntsc`/`snes-pal`, about 20 ARM microcontroller boards (STM32 F2/F4/L4/C0/H7/U5 including `stm32u585-tz` with TrustZone, WB, nRF52832/52840, SAMD51, RP2350 in ARM and RISC-V form), the hardware wallets `bitbox02` and `seedsigner`, `esp32`/`esp32s3`, `raspi0`, and `alphard-navi` (the Renesas R-Car Gen1 navigation computer of a Toyota Alphard). CPU cores: 6502/65C02, WDC 65C816, Z80, SM83, Sony SPC700, 8086/80386/x86-64, 68000–68040 + 68881/68882, MIPS R3000, SH-4A, RISC-V RV64GC (plus a K210 privileged-1.9.1 configuration), Xtensa, ARMv5TE, ARMv6KZ (ARM1176JZF-S), ARMv7-A (Cortex-A9 with VMSAv7 MMU), ARMv6-M/ARMv7-M (Cortex-M7 caches and TCMs)/Armv8-M (Cortex-M33), AArch64. It is conformance-measured against SingleStepTests, riscv-tests and others. The core (`default-features = false`) is `no_std + alloc` with **zero dependencies**, deterministic (bit-reproducible, snapshot/rewind), with `unsafe` confined to a handful of modules. Execution engines are `interp`, `jit` (portable IR), `jit-host` (x86-64 native code) and `jit-wasm`. It also supports KVM acceleration via raw ioctls, a GDB stub, a C ABI, and `wasm32` (browser) builds. [wltemu](blockchain.md#wltemu) builds on it (0.0.27, `default-features = false`) to run real hardware-wallet firmware on emulated boards.
 
 **Use it when:** you want to run or debug retro or modern guests, build a board from a description file, or embed a deterministic emulator in a test harness (Rust, C ABI or wasm).
-**Don't use it when / limits:** you need QEMU-level device breadth or speed today. The default build includes **no machines**: each machine and device is a cargo feature. No guest images (ROMs, BIOS, kernels) are shipped. MSRV 1.91, stable only.
+**Don't use it when / limits:** you need QEMU-level device breadth or speed today. No guest images (ROMs, BIOS, kernels) are shipped. MSRV 1.91, stable only. The default features (`std`, `cli`, `full`) build the binary with every machine, device and frontend (pulls `minifb` and other first-party crates). A library embedder sets `default-features = false` and names the `machine-*`/`cpu-*`/`dev-*` features it wants.
 
 **Install / run:**
 ```sh
-cargo install rsemu --features machine-nes,machine-apple1,machine-gameboy
+cargo install rsemu                             # default `full`: every machine in the catalog
 rsemu machines                                  # what this build can emulate
 rsemu run nes-ntsc --cart game.nes
 rsemu run apple1                                # interactive over the terminal (own `rsmon` monitor; --monitor wozmon)
@@ -501,9 +549,81 @@ rsemu devices ; rsemu describe <class> ; rsemu convert <machine>
 ```
 Other run options: `--threading deterministic|parallel[:N]` and `--accel kvm` (feature `accel-kvm`, Linux x86-64).
 
-**Key features / cargo features:** `std`, `cli` (default); `machine-*` (e.g. `machine-nes`, `machine-sms`, `machine-gameboy`, `machine-pc-at`, `machine-q35-linux`, `machine-riscv-virt`, `machine-arm64-virt`, `machine-amiga-a500`, `machine-mac-plus`); `cpu-*`/`dev-*` building blocks; `jit`, `jit-x86`, `jit-arm64`, `jit-wasm`; `gdb`; `ffi` (build with `cargo rustc --lib --features ffi --crate-type staticlib`, header `include/rsemu.h`); `wasm`, `demo`; `usermode` (hooks for Linux user-mode emulation, used by the separate `nixvm` project); `accel-kvm`.
+**Key features / cargo features:** `std`, `cli`, `full` (default: every machine, device and frontend); `machine-*` (e.g. `machine-nes`, `machine-snes`, `machine-sms`, `machine-gameboy`, `machine-pc-at`, `machine-q35-linux`, `machine-riscv-virt`, `machine-arm64-virt`, `machine-amiga-a500`, `machine-mac-plus`, `machine-bitbox02`, `machine-rp2350a`, `machine-esp32`); `cpu-*`/`dev-*` building blocks; `jit`, `jit-x86`, `jit-arm64`, `jit-wasm`; `gdb`; `ffi` (build with `cargo rustc --lib --features ffi --crate-type staticlib`, header `include/rsemu.h`); `wasm`, `demo`; `usermode` (hooks for Linux user-mode emulation, used by the separate `nixvm` project); `accel-kvm`.
 
 **Gotchas:** the library API (`Machine::run_until`, snapshots and so on) is not stable, and the library `Config` types are `#[non_exhaustive]` since 0.0.8 (code outside the crate cannot build them with struct literals). Read `ROADMAP.md` and docs.rs before embedding. `--no-default-features` gives the `no_std` core.
+
+## cverif
+
+**Repo:** https://github.com/KarpelesLab/cverif · **Crate:** `cverif` (crates.io `0.1.7`; a CLI, the `pub` modules are not a documented library API) · **License:** MIT · **Status:** early but usable: proves real firmware (it is run on published Trezor, OneKey and KeepKey images by [cverif-hww](#cverif-hww)); released several times a week, so pin a version when results must be comparable.
+
+Translation validation for C compilers. Given a C source tree and a compiled binary, cverif proves for every input (not by testing) that each function's machine code computes what the source says, and reports how much of the source and of the binary the proofs cover. A miscompilation or an added line in the binary (a patched function, a trigger value, a changed table) shows up as `MISMATCH` with a concrete input, or as lower binary coverage. It parses C itself (preprocessor included), decodes and symbolically executes the machine code, and decides equivalence with its own bit-vector SAT prover; it neither contains nor invokes a compiler. Target: ARM Thumb, Cortex-M0/M0+/M3/M4/M7/M33/M35P, from GCC (`arm-none-eabi-gcc -mthumb`) or clang, including `-fropi`/`-frwpi` and hard- or soft-float. Inputs: ELF objects or linked executables, or raw/Intel HEX/S-record images with an `nm` listing or GNU ld map. The crate has no dependencies and needs Rust 1.95.
+
+**Use it when:** you need evidence that a Cortex-M firmware image is what its C source says (supply-chain or reproducible-build audits, compiler-bug hunting), that a crypto routine compiled to constant-time code, or that two builds are equivalent.
+**Don't use it when / limits:** the target is not ARM Thumb (no x86, RISC-V, AArch64, ARMv8.1-M/Cortex-M55/M85), or the code is C++/Rust (only C, plus GNU-as assembly it can compare). Termination is not proved. Loops not proved by induction are `BOUNDED`; some compiler arithmetic (GCC's inline 64-bit division by even constants, for example) ends `BOUNDED`/`INCONCLUSIVE`. Interrupts, FPSCR and system-instruction effects are not modelled. A whole firmware is hours of CPU (cverif-hww reports about 13 minutes on 64 jobs for a Trezor bootloader with 0.1.5). Results that rest on an assumption (strict aliasing, a callee's own proof) say so on their line. Full list: `docs/limits.md`.
+
+**Install / run:**
+```sh
+cargo install cverif            # or a prebuilt binary from the GitHub releases page
+arm-none-eabi-gcc -mthumb -mcpu=cortex-m3 -O2 -c control.c
+cverif control.o control.c                          # one object against its source
+cverif firmware.elf src/ -I include -D BOARD=2      # a whole firmware
+cverif firmware.elf --compile-commands build/compile_commands.json
+cverif image.bin src/ --base 0x08000000 --symbols firmware.map   # raw image + link map or nm output
+cverif --compare old.elf new.elf [src/]             # are two binaries observably equivalent?
+cverif --discover image.bin [src/]                  # recover functions of a stripped image
+```
+Exit status: 0 no difference found, 1 the binary provably differs (also a constant-time violation, or `MAY-DIFFER` in `--compare`), 2 usage/input error.
+
+**Key options:** `-I/-D/-U/-include/-std=` (read sources as the build did), `--compile-commands`, `--symbols`/`--map`, `--base`, `--cpu`/`--fpu` (needed for images without build attributes beyond ARMv6-M), `-v` and `--explain[=fn]`, `--json <FILE>`, `--lcov <FILE>`, `--drcov <FILE>`, `-j N`, `--work-limit`, `--timeout`, `--cache DIR`, `--certify` (checks every UNSAT answer with an independent clausal-proof checker), `--constant-time FN[:params]`, `--secret`, `--public`. Verdicts: `PROVED`, `BOUNDED`, `MISMATCH`, `INCONCLUSIVE`, `UNSUPPORTED`, `CT-VIOLATION`.
+
+**Example (run with cverif 0.1.7 and arm-none-eabi-gcc 16.2, Cortex-M3/M4 -O2):**
+```c
+// ct.c — annotations come from include/cverif.h (they expand to nothing for real compilers)
+#include "cverif.h"
+CT int ct_eq(const unsigned char *SECRET a, const unsigned char *SECRET b, unsigned n)
+{ unsigned char d = 0; for (unsigned i = 0; i < n; i++) d |= a[i] ^ b[i]; return d == 0; }
+CT int bad_eq(const unsigned char *SECRET a, const unsigned char *SECRET b, unsigned n)
+{ for (unsigned i = 0; i < n; i++) if (a[i] != b[i]) return 0; return 1; }
+```
+```
+$ cverif ct.o ct.c
+PROVED       ct_eq      46 bytes     7 paths      12 ms  [constant time (every loop iteration, by induction)]
+CT-VIOLATION bad_eq     36 bytes     8 paths      16 ms  the condition of the branch `beq 0x1003c` depends on secrets ...
+```
+A source with an added `if (key == 0x5ec2e7u) return 1;` compiled into the binary gives `MISMATCH check ... return value: source gives 0x0, binary gives 0x1 for r0=0x5ec2e7`, exit 1.
+
+**Gotchas:**
+- `--json`, `--lcov` and `--drcov` take an output file name (`--json report.json`); `cverif --json fw.elf src/` swallows the binary as the file name and fails with a usage error.
+- An image without ELF build attributes is decoded as ARMv6-M unless you pass `--cpu`; anything else becomes `UNSUPPORTED`.
+- `-D`/`-U`/`-include`/`-std=` must match the build, or the source cverif reads is not the one compiled; prefer `--compile-commands`. With GCC debug info, per-unit `-std`, `-O`, `-ffreestanding`, `-ffp-contract` are read from `DW_AT_producer` automatically.
+- `--cache DIR` is trusted input: anyone who can write to it can forge results.
+- The release cadence is fast and verdicts change between versions (fewer false `MISMATCH`es); record the version with results (cverif-hww pins one in `tools/cverif.pin`).
+
+## cverif-hww
+
+**Repo:** https://github.com/KarpelesLab/cverif-hww · **Crate:** not a library (Bash driver `bin/hww` + standard-library Python in `lib/hww/`) · **License:** MIT · **Status:** active research: results published for Trezor One 1.14.3, OneKey Pro 4.21.0 / Pro bootloader 2.8.4 / Classic 1S 3.21.0, KeepKey 7.14.2 / 7.14.3 and five Trezor bootloaders; Trezor core firmwares queued. Results: https://karpeleslab.github.io/cverif-hww/
+
+End-to-end verification of the firmware that hardware-wallet vendors publish against the source they publish, using [cverif](#cverif). `bin/hww run <target> <version>` runs six steps: **fetch** the signed image from the vendor's official channel and record its metadata; check out the **source** at the vendor's tag and check it resolves to the commit the metadata names; **build** with the vendor's own reproducible-build procedure, unmodified, then rebuild with every compiler call logged and export a source bundle (every file each linked TU read, its flags, the link map); **extract** the code from the signed image and compare with the rebuild; **verify** the published bytes with cverif per flag group, with constant-time specs from `ct/*.ct`; **report** into `results/<target>/<version>/` (summary, per-function results, sha256 manifest, `findings.json` with each mismatch triaged as cverif false alarm, undefined behaviour, or real difference). The cverif version is pinned in `tools/cverif.pin` (currently 0.1.5) and installed from crates.io.
+
+**Use it when:** you want to know whether a given Trezor/OneKey/KeepKey release's machine code was proved against its source (read `results/` or the site), or to reproduce/extend a result.
+**Don't use it when / limits:** coverage is partial (roughly 40-80% of code bytes proved per image) and most remaining `MISMATCH`es are triaged cverif false alarms, so a result is not "the whole firmware is proved". Only C is verified (Rust UI and MicroPython parts of Trezor core are not). Coldcard, BitBox and Keystone have notes in `docs/vendors/` but no target. A run needs Linux x86-64, Docker (tens of GB of vendor images), network for some builds, and hours to days of CPU.
+
+**Install / run:**
+```sh
+git clone https://github.com/KarpelesLab/cverif-hww && cd cverif-hww
+bin/hww list                          # known targets
+bin/hww releases trezor/t1b1          # published versions
+bin/hww run trezor/t1b1 1.14.3        # every step
+HWW_CACHE=~/.cache/hww HWW_TIMEOUT=10800 bin/hww run trezor/t1b1 1.14.3 verify report   # some steps, resumable
+bin/hww stale                         # results verified with a cverif other than the pin
+```
+Needs git, curl, jq, python3, Docker (user in the `docker` group) and Rust with the `x86_64-unknown-linux-musl` target (for the pinned static cverif). Environment: `HWW_WORK`, `HWW_JOBS`, `HWW_TIMEOUT` (per flag group, default 1800 s), `HWW_WORK_LIMIT`, `HWW_CACHE`, `HWW_CT_SPECS`, `CVERIF` (use another binary).
+
+**Gotchas:**
+- Results are tied to the pinned cverif; results made with another release are listed by `bin/hww stale` and are being re-run with 0.1.5.
+- False alarms are filed upstream as cverif issues (#16-#43); each `findings.json` entry names the issue (`cverif_issue`). Check `python3 -I lib/hww/findings.py check results` after triage.
+- Vendor sources and firmware are never redistributed; everything downloaded or built goes to `work/`.
 
 ## algoc
 

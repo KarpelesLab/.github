@@ -266,7 +266,7 @@ assert_eq!(ctx.check(), SatResult::Unsat);
 
 ## polyclip
 
-**Repo:** https://github.com/KarpelesLab/polyclip · **Crate:** `polyclip` (crates.io `0.0.6`) · **License:** MIT · **Status:** usable, pre-1.0. It is covered by property tests, weekly `cargo-fuzz` runs of every public operation, and differential tests against Clipper2 (the `oracle/` crate). It was built for and is used by [`cadlab`](apps-engines.md#cadlab).
+**Repo:** https://github.com/KarpelesLab/polyclip · **Crate:** `polyclip` (crates.io `0.0.7`) · **License:** MIT · **Status:** usable, pre-1.0. It is covered by property tests, weekly `cargo-fuzz` runs of every public operation, and differential tests against Clipper2 (the `oracle/` crate). It was built for and is used by [`cadlab`](apps-engines.md#cadlab).
 
 2D polygon geometry on integer `i64` coordinates with exact predicates (`i128`/wide arithmetic). It does booleans, offsetting, arc approximation, distance queries, fracturing, triangulation and simplification. Output is **guaranteed valid after snap rounding**: simple rings, no crossings, correct nesting, vertices moved by at most √2/2. It is also **canonical and bit-identical across platforms**: outer rings are CCW and holes CW, each ring starts at its smallest vertex, and polygons are sorted. The crate does not panic, uses no `unsafe` and has no global state. Its only required dependency is `libm`, which keeps arc results deterministic.
 
@@ -283,15 +283,15 @@ assert_eq!(ctx.check(), SatResult::Unsat);
 **Add it:**
 ```toml
 [dependencies]
-polyclip = "0.0.6"
-# polyclip = { version = "0.0.6", features = ["serde", "rayon"] }
+polyclip = "0.0.7"
+# polyclip = { version = "0.0.7", features = ["serde", "rayon"] }
 ```
 
 **Key features / cargo features:**
 - **Booleans:** `boolean(op, &a, &b, rule)`, the `Boolean::new().subject(..).clip(..).op(..).execute()` builder, and `union_all` (an N-ary union that also normalizes self-intersecting input). Fill rules are `EvenOdd`, `NonZero`, `Positive` and `Negative`. Output is a `PolygonSet` (`Vec<Polygon { outer, holes }>`) or a `PolyTree`. `clip_paths` handles open paths.
 - **Offsetting:** `offset`, `offset_tree`, `offset_paths` (`EndCap`), `offset_shape`, and `opening`/`closing` for minimum-width enforcement. Joins are `Round`, `Miter`, `Bevel` and `Square`.
 - **Arcs:** `Circle`, `Curve` and `Shape` are approximated by `ArcTol::new(max_err, Side::{Outside, Inside, Nearest})`, so clearances are never under-estimated.
-- **Incremental:** `ZoneFill` inserts, updates or removes obstacles by `u64` id, and refills in well under a millisecond with the same result as a full recompute.
+- **Incremental:** `ZoneFill` inserts, updates or removes obstacles by `u64` id, and refills in well under a millisecond with the same result as a full recompute. `Memo::new(max_bytes)` (0.0.7) keeps per-cluster results between repeated operations (`memo.opening(..)`, `Boolean::memo(&memo)`); output is identical with or without it.
 - **Provenance tags:** a `u64` per edge survives booleans and offsets (the `*_tagged` functions, `arcs_from_tags`).
 - **Queries:** `area2`, `centroid`, `locate`, `intersects`, `contains`, `distance` (with the closest points), `distance_sq`, and a fast `distance_less_than` for DRC.
 - **Prepared geometries:** `Prepared::new(&geom)` builds a spatial index once for a geometry queried many times (a zone fill checked against every pad and track). Its `intersects`, `contains`, `distance` and `distance_less_than` return exactly what the free functions return, closest points included, with less work.
@@ -328,4 +328,4 @@ fn main() -> polyclip::Result<()> {
 **Gotchas:**
 - `area2`/`ring_area2` return **twice** the signed area as `i128`.
 - Inputs can be any `RingSource` (`Ring`, `Polygon`, `PolygonSet`, slices of rings), so an `offset` result can be passed straight back in as a clip operand.
-- cadlab 0.0.3 depends on `polyclip` 0.0.6, the current release. Under Cargo's 0.0.x rules each patch release is semver-incompatible, so if you use polyclip next to cadlab, pin the same 0.0.x version or the types will not unify.
+- cadlab 0.0.6 still depends on `polyclip` ^0.0.6 while polyclip 0.0.7 is out. Under Cargo's 0.0.x rules each patch release is semver-incompatible, so if you use polyclip next to cadlab, stay on 0.0.6 or you get two copies whose types do not unify.

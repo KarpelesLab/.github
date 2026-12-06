@@ -20,8 +20,8 @@ We develop and maintain a wide range of open-source tools and libraries, with ne
 | [goro](https://github.com/KarpelesLab/goro) | PHP interpreter implemented in Go | ![Stars](https://img.shields.io/github/stars/KarpelesLab/goro) |
 | [teamclaude](https://github.com/KarpelesLab/teamclaude) | Multi-account Claude proxy with quota-based rotation | ![Stars](https://img.shields.io/github/stars/KarpelesLab/teamclaude) |
 | [usdpython](https://github.com/KarpelesLab/usdpython) | Apple's usdzconvert and USD-related tools | ![Stars](https://img.shields.io/github/stars/KarpelesLab/usdpython) |
-| [reflink](https://github.com/KarpelesLab/reflink) | Reflink (copy-on-write) file copy in Go | ![Stars](https://img.shields.io/github/stars/KarpelesLab/reflink) |
 | [OxideAV](https://github.com/OxideAV) | Pure-Rust media transcoding and streaming framework — 140+ codec, container and filter crates | ![Stars](https://img.shields.io/github/stars/OxideAV/oxideav-workspace) |
+| [reflink](https://github.com/KarpelesLab/reflink) | Reflink (copy-on-write) file copy in Go | ![Stars](https://img.shields.io/github/stars/KarpelesLab/reflink) |
 | [squashfs](https://github.com/KarpelesLab/squashfs) | SquashFS read/write implementation in pure Go | ![Stars](https://img.shields.io/github/stars/KarpelesLab/squashfs) |
 | [fstool](https://github.com/KarpelesLab/fstool) | Build, inspect, convert and repack disk images and filesystems in pure Rust | ![Stars](https://img.shields.io/github/stars/KarpelesLab/fstool) |
 | [compcol](https://github.com/KarpelesLab/compcol) | 40+ compression codecs behind one streaming API, pure Rust | ![Stars](https://img.shields.io/github/stars/KarpelesLab/compcol) |
@@ -50,7 +50,7 @@ Tooling built around AI-assisted development.
 - **[mcprun](https://github.com/KarpelesLab/mcprun)** - MCP server runner
 - **[mcptk](https://github.com/KarpelesLab/mcptk)** - Build MCP servers in Rust over stdio, Streamable HTTP and WebSocket, with tasks, OAuth and Claude Code channels
 - **[carl](https://github.com/KarpelesLab/carl)** - Local MCP server that gives AI agents hands: Google account access (Gmail, Calendar, Drive…), agent-to-agent messaging, with Carl as the trust boundary (formerly manu)
-- **[atelier](https://github.com/KarpelesLab/atelier)** - Minimal-TUI AI coding harness in Rust for OpenAI-compatible APIs
+- **[atelier](https://github.com/KarpelesLab/atelier)** - Minimal-TUI AI coding harness in Rust for OpenAI-compatible APIs, ChatGPT plans and local oxinfer models
 - **[oxinfer](https://github.com/KarpelesLab/oxinfer)** - LLM, diffusion, speech and embedding inference in pure Rust: SIMD CPU, Metal/CUDA/WebGPU detected at run time ([demo](https://karpeleslab.github.io/oxinfer/))
 - **[aipencil](https://github.com/KarpelesLab/aipencil)** - Render structured JSON scene descriptions to deterministic SVG/PNG
 - **[nixvm](https://github.com/KarpelesLab/nixvm)** - Portable sandbox running a real Linux userland by emulating syscalls, not hardware
@@ -87,6 +87,8 @@ A growing family of pure-Rust implementations — no C, no FFI, often `no_std`. 
 - **[rsemu](https://github.com/KarpelesLab/rsemu)** - Multiplatform emulator built on a generic framework, machines described by config files
 - **[x11anywhere](https://github.com/KarpelesLab/x11anywhere)** - Portable X11 server with native backends for Linux, macOS and Windows
 - **[fullrust](https://github.com/KarpelesLab/fullrust)** - 100% Rust binaries
+- **[oscall](https://github.com/KarpelesLab/oscall)** - Zero-dependency `no_std` OS layer: files, mmap, sockets, io_uring/IOCP, processes; raw syscalls on Linux (no libc), macOS, Windows, WASI
+- **[cverif](https://github.com/KarpelesLab/cverif)** - Proves that compiled ARM Thumb machine code matches its C source (translation validation), with coverage, counterexamples and constant-time checks; zero deps
 
 **Libraries**
 - **[purecrypto](https://github.com/KarpelesLab/purecrypto)** - Crypto toolkit: classical & post-quantum, X.509, TLS/DTLS/QUIC
@@ -132,9 +134,10 @@ Low-level networking tools and protocol implementations.
 - **[magictls](https://github.com/KarpelesLab/magictls)** - Auto PROXY/PROXYv2/TLS detection on TCP streams
 - **[dns](https://github.com/KarpelesLab/dns)** / **[dnsbox](https://github.com/KarpelesLab/dnsbox)** - DNS message parsing/encoding and DNSSEC (Go / `no_std` Rust)
 - **[pktkit](https://github.com/KarpelesLab/pktkit)** / **[pktkit-rs](https://github.com/KarpelesLab/pktkit-rs)** - Zero-copy packet toolkit for virtual network topologies — switches, NAT, virtual TCP/IP, WireGuard (Go / Rust)
+- **[swnat](https://github.com/KarpelesLab/swnat)** - Userspace IPv4 NAT engine for TCP/UDP/ICMP with per-namespace connection tracking
 - **[slirp](https://github.com/KarpelesLab/slirp)** - SLiRP networking stack in Go
 - **[pppoeproxy](https://github.com/KarpelesLab/pppoeproxy)** - Simple PPPoE client/server proxy
-- **[spotlib](https://github.com/KarpelesLab/spotlib)** / **[spotlib-rs](https://github.com/KarpelesLab/spotlib-rs)** - Spot end-to-end encrypted messaging protocol client (Go / Rust)
+- **[spotlib](https://github.com/KarpelesLab/spotlib)** / **[spotlib-rs](https://github.com/KarpelesLab/spotlib-rs)** - Spot end-to-end encrypted messaging protocol client (Go / Rust; also [Python](https://github.com/KarpelesLab/pyspotlib) and [Erlang](https://github.com/KarpelesLab/spoterl), wire format in [spotproto](https://github.com/KarpelesLab/spotproto))
 - **[smartremote](https://github.com/KarpelesLab/smartremote)** - Transparent partial HTTP file access with caching and resume
 
 ### Cryptography & Security
@@ -150,7 +153,10 @@ Secure implementations for authentication, HSM, and post-quantum cryptography.
 - **[anyhash](https://github.com/KarpelesLab/anyhash)** - 60 hash algorithms selected by name, with cloneable state
 - **[tmpsecfile](https://github.com/KarpelesLab/tmpsecfile)** - Anonymous, encrypted-at-rest temporary files for Go
 - **[tpmlib](https://github.com/KarpelesLab/tpmlib)** - TPM (Trusted Platform Module) support
-- **[echeck](https://github.com/KarpelesLab/echeck)** - Intel SGX attestation checker (C library/CLI and Go): verifies the DCAP quote embedded in an X.509 certificate up to Intel's root CA
+- **[echeck](https://github.com/KarpelesLab/echeck)** - Intel SGX/TDX attestation checker (C library/CLI, Go and Rust): verifies the DCAP quote embedded in an X.509 certificate up to Intel's root CA, offline
+- **[vpnet-verifier](https://github.com/KarpelesLab/vpnet-verifier)** - Checks offline (via the echeck crate) that every vp.net WireGuard server runs a reproducible vpnetd-sgx build inside Intel SGX
+- **[ultimate2026](https://github.com/KarpelesLab/ultimate2026)** - Draft composite signature/KEM/key-agreement scheme over every serious 2026 algorithm (secure while any one survives); Python, Go and Rust (purecrypto) implementations ([site](https://karpeleslab.github.io/ultimate2026/))
+- **[browser_rnd](https://github.com/KarpelesLab/browser_rnd)** - Identify the JS engine behind `Math.random()` output and predict its past and future values (IE6 to current Chrome/Firefox/Safari, Flutter, React Native), in Rust
 - **[vncpasswd](https://github.com/KarpelesLab/vncpasswd)** - VNC password encryption/decryption
 
 **Hardware security research**
@@ -160,21 +166,26 @@ Secure implementations for authentication, HSM, and post-quantum cryptography.
 - **[ledger_nano_splus_re](https://github.com/KarpelesLab/ledger_nano_splus_re)** - Ledger Nano S+ secure element identification (ST33K1M5) and ball map from photos and public certification documents
 - **[ledger_flex_re](https://github.com/KarpelesLab/ledger_flex_re)** - Ledger Flex main board: X-rays, stitched microscope views, work-in-progress KiCad reconstruction
 - **[ledger_implant_osint](https://github.com/KarpelesLab/ledger_implant_osint)** - Tracker of publicly reported hardware-wallet implant cases with archived sources ([site](https://karpeleslab.github.io/ledger_implant_osint/))
-- **[ledger_implant_detector](https://github.com/KarpelesLab/ledger_implant_detector)** - Concept handheld detector for antenna implants in hardware wallets (capacitive array + RF loop; not yet built)
+- **[signerscope](https://github.com/KarpelesLab/signerscope)** - Open-hardware bench detector for antenna implants in hardware wallets: the wallet sits in a TEM cell swept with RF and a notch reveals an implant (rev 0.2 prototype boards built Nov 2026, not yet validated; [site](https://www.signerscope.com/)); formerly ledger_implant_detector
+- **[cverif-hww](https://github.com/KarpelesLab/cverif-hww)** - Proves published Trezor, OneKey and KeepKey firmware matches its published C source with cverif, incl. constant-time checks ([results](https://karpeleslab.github.io/cverif-hww/))
 
 ### Blockchain & Wallets
 Multi-chain wallet infrastructure, signing, and cryptographic primitives.
 
-- **[libwallet](https://github.com/KarpelesLab/libwallet)** - Multi-chain mobile wallet library with TSS — Ethereum, Bitcoin, Solana, NFTs
+- **[libwallet](https://github.com/KarpelesLab/libwallet)** - Multi-chain mobile wallet library with TSS — Ethereum, Bitcoin, Solana, Tron, NFTs
 - **[lsdk](https://github.com/KarpelesLab/lsdk)** - Rust SDK, CLI and WebHID console for BOLOS hardware wallets: genuine check, apps/firmware, sideloading, EVM/BTC/Solana signing ([console](https://karpeleslab.github.io/lsdk/))
+- **[wltemu](https://github.com/KarpelesLab/wltemu)** - Runs real Coldcard, Trezor and OneKey firmware on emulated boards (rsemu), natively or [in the browser](https://karpeleslab.github.io/wltemu/), with scripted scenarios and host-tool bridges
 - **[btcwallet](https://github.com/KarpelesLab/btcwallet)** - Read-only inspector for legacy Berkeley DB bitcoin wallet.dat files (no libdb, never prints private keys)
 - **[tsslib-rs](https://github.com/KarpelesLab/tsslib-rs)** - `no_std` threshold signatures: FROST (incl. secp256k1/Taproot), DKLs23 ECDSA, threshold ML-DSA
 - **[outscript](https://github.com/KarpelesLab/outscript)** / **[outscript-rs](https://github.com/KarpelesLab/outscript-rs)** - Output scripts, addresses and transaction signing across many networks (Go / Rust)
 - **[ethrpc](https://github.com/KarpelesLab/ethrpc)** / **[ethrpc-rs](https://github.com/KarpelesLab/ethrpc-rs)** - Ethereum JSON-RPC client (Go / Rust)
+- **[rlp](https://github.com/KarpelesLab/rlp)** - Dependency-free Ethereum RLP encoding and decoding (Go)
+- **[massalib](https://github.com/KarpelesLab/massalib)** - Massa blockchain library for Go: addresses, operation signing, node gRPC client
 - **[erigon-seg](https://github.com/KarpelesLab/erigon-seg)** - Read, query, write and merge Erigon 3 seg state files
 - **[secp256k1](https://github.com/KarpelesLab/secp256k1)** / **[edwards25519](https://github.com/KarpelesLab/edwards25519)** - Elliptic curve primitives
 - **[base58](https://github.com/KarpelesLab/base58)** / **[bech32m](https://github.com/KarpelesLab/bech32m)** - Address encodings
 - **[blindsig](https://github.com/KarpelesLab/blindsig)** - Blind signatures
+- **[alltheseeds](https://github.com/KarpelesLab/alltheseeds)** - Browse every BIP39 seed phrase in order with its BTC/ETH addresses, all computed client-side ([site](https://karpeleslab.github.io/alltheseeds/))
 
 ### Tibane Labs
 Wallets, hardware-wallet firmware and Solana programs from our sister org [Tibane Labs](https://github.com/TibaneLabs).
@@ -186,8 +197,10 @@ Wallets, hardware-wallet firmware and Solana programs from our sister org [Tiban
 - **[coldcard-firmware-archive](https://github.com/TibaneLabs/coldcard-firmware-archive)** - Every officially signed Coldcard firmware, verified against Coinkite's SHA256 manifest
 - **[chiefsplitter](https://github.com/TibaneLabs/chiefsplitter)** - Solana program for configurable fee splitting
 - **[chiefstaker](https://github.com/TibaneLabs/chiefstaker)** - Solana program for staking SPL / Token-2022 tokens with time-weighted SOL rewards ([SDK](https://github.com/TibaneLabs/chiefstaker-sdk))
+- **[chiefburner](https://github.com/TibaneLabs/chiefburner)** - Solana program that burns or closes unwanted tokens, NFTs and SNS domains in one instruction and returns the recovered rent, with an optional cranker fee
 - **[chiefliquidity](https://github.com/TibaneLabs/chiefliquidity)** - Solana AMM + lending protocol where liquidation executes atomically inside the swap, no keepers
 - **[das](https://github.com/TibaneLabs/das)** - Metaplex DAS with CockroachDB support and a Redis-free Yellowstone gRPC ingester
+- **[cardano_secondfi_analysis](https://github.com/TibaneLabs/cardano_secondfi_analysis)** - Forensic analysis of the June 2026 SecondFi (formerly Yoroi) Cardano wallet drain: a predictable Ed25519 nonce in a third-party JS signer allowed key recovery from a single signature
 
 ### File Systems & Storage
 Pure Go implementations for various file system and archive formats.
@@ -253,7 +266,7 @@ Libraries for interacting with hardware devices.
 - **[kwi](https://github.com/KarpelesLab/kwi)** - Unpack and repack LOADING.KWI firmware of Toyota/Lexus (Panasonic/Aisin AW) navigation head units
 - **[odock](https://github.com/KarpelesLab/odock)** - Open-hardware USB-C deck (KiCad): 10 Gbps + DisplayPort, 140 W pass-through charging, SD, 2.5 GbE, RP2350 status LCD; USB4 planned (routing in progress)
 - **[multivolt](https://github.com/KarpelesLab/multivolt)** - Open-hardware USB-C PD breadboard power supply (dual 1.2–5 V rails, OCP) and DIP level translator (KiCad, generated from Python)
-- **[lightning_debug](https://github.com/KarpelesLab/lightning_debug)** - iCE40 FPGA carrier board for a Lightning breakout: sniff/emulate every Lightning pin, USB passthrough, FT2232H debug UART (KiCad, not yet fabricated)
+- **[lightning_debug](https://github.com/KarpelesLab/lightning_debug)** - iCE40 FPGA carrier board for a Lightning breakout: sniff/emulate every Lightning pin, USB passthrough, FT2232H debug UART (KiCad; first boards brought up: an iPhone enumerates through it at 480 Mb/s, iBoot UART log captured)
 - **[intel-dcapd](https://github.com/KarpelesLab/intel-dcapd)** - Intel DCAP daemon
 
 ### Frontend & Web
@@ -275,6 +288,9 @@ Small utilities outside the main ecosystems.
 
 - **[klbtoo](https://github.com/KarpelesLab/klbtoo)** - Gentoo overlay for KarpelesLab packages (purecrypto, rsurl, puressh as an OpenSSH replacement)
 - **[makstat](https://github.com/KarpelesLab/makstat)** - macOS menu-bar system monitor and widget grouping processes by executable, with auto-kill rules
+- **[btmalloc](https://github.com/KarpelesLab/btmalloc)** - Research C allocator that partitions the heap by allocation call site; LD_PRELOAD drop-in, benchmarked against jemalloc/mimalloc/tcmalloc/snmalloc
+- **[x11bench](https://github.com/KarpelesLab/x11bench)** - 52 visual X11 rendering tests with PNG reference images for validating X11 client library rendering, against a real X server or Xvfb (C++)
+- **[wtf555](https://github.com/KarpelesLab/wtf555)** - A triple-redundant, dual-clock, self-testing, fail-safe 555 timer in ~1100 lines of VHDL
 
 ### Go Utilities
 General-purpose Go libraries and tools.
@@ -288,12 +304,19 @@ General-purpose Go libraries and tools.
 - **[lambda](https://github.com/KarpelesLab/lambda)** - Lambda calculus: Church encodings, reduction and Tromp diagrams (text/SVG)
 - **[typutil](https://github.com/KarpelesLab/typutil)** - Type conversion utilities
 - **[rndstr](https://github.com/KarpelesLab/rndstr)** - Random string generation
+- **[bgrun](https://github.com/KarpelesLab/bgrun)** - Background process runner with PTY support, attach/detach and terminal-screen export over a Unix socket
+- **[replvar](https://github.com/KarpelesLab/replvar)** - `{{variable}}` replacement and expression evaluation in strings, with filters
+- **[emitter](https://github.com/KarpelesLab/emitter)** - Thread-safe pub/sub event hub with context-aware delivery and lightweight triggers
+- **[shutdown](https://github.com/KarpelesLab/shutdown)** - Signal handling and LIFO cleanup for graceful daemon shutdown
+- **[idlock](https://github.com/KarpelesLab/idlock)** - Lock by key, with atomic multi-key locking
+- **[ldcache](https://github.com/KarpelesLab/ldcache)** - Read, edit and write glibc `ld.so.cache` files
+- **[qemuctl](https://github.com/KarpelesLab/qemuctl)** - Launch or attach to QEMU VMs and control them over QMP
 
 ---
 
 ## Technology Focus
 
-Our 260+ repositories are predominantly written in:
+Our 280+ repositories are predominantly written in:
 
 - **Rust** - Where new development happens: a pure-Rust ecosystem spanning crypto, networking, a browser and JS engine, SQLite, a kernel and toolchain, AI inference, and the [OxideAV](https://github.com/OxideAV) media stack
 - **Go** - Our established libraries for cloud infrastructure, networking, crypto, language runtimes and utilities, including [portablesql](https://github.com/portablesql); maintained, with new work moving to Rust

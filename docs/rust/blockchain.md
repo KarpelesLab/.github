@@ -4,7 +4,9 @@ Pure-Rust crates for building multi-chain cryptocurrency wallets, all built on
 [`purecrypto`](https://github.com/KarpelesLab/purecrypto) for their cryptography (no C code, no OpenSSL). `tsslib`
 provides threshold signing (MPC), `outscript` provides addresses, scripts and transaction building/signing for many
 chains (including Zano, Monero and shielded Zcash since 0.3), `ethrpc-rs` talks JSON-RPC to EVM nodes, and `lsdk`
-drives BOLOS hardware wallets (genuine check, app/firmware management, EVM/BTC/Solana signing). `zanolib` (Zano) is
+drives BOLOS hardware wallets (genuine check, app/firmware management, EVM/BTC/Solana signing). `wltemu` runs
+stock Coldcard, Trezor and OneKey firmware on emulated boards (built on `rsemu`), and
+[`cverif-hww`](systems-toolchain.md#cverif-hww) (documented with `cverif`) checks published wallet firmware against its source. `zanolib` (Zano) is
 archived in favor of outscript's `zano` module. `libwallet` is the application that
 ties them together (a TSS wallet backend exposed over C FFI/WASM). The rest are narrower: `evmabiless` (recovers the
 ABI from EVM bytecode, decodes calldata), `erigon-seg` (Erigon 3 snapshot files), `btcwallet` (a read-only
@@ -31,13 +33,15 @@ started as a port of Go [tss-lib](https://github.com/KarpelesLab/tss-lib) (now a
 | Read/write/merge Erigon 3 `.kv` / `.bt` / `.kvei` snapshot files | [`erigon-seg`](#erigon-seg) |
 | Zano: addresses, keys, scanning, offline signing, building | [`outscript`](#outscript-rs) (`zano` module; [`zanolib`](#zanolib) is archived) |
 | Sign with or manage a BOLOS hardware wallet from Rust or the browser | [`lsdk`](#lsdk) |
+| Run stock Coldcard/Trezor/OneKey firmware without the device (test host software, compare versions, script the UI) | [`wltemu`](#wltemu) |
+| Check whether a published Trezor/OneKey/KeepKey firmware matches its source (results or re-run) | [`cverif-hww`](systems-toolchain.md#cverif-hww) |
 | Inspect an old Bitcoin Core `wallet.dat` without Bitcoin Core or libdb | [`btcwallet`](#btcwallet) |
 | Full TSS wallet backend for a mobile/desktop/web app (Dart/Flutter client) | [`libwallet`](#libwallet) |
 | On-chain SOL/SPL fee splitter (Solana program) | [`chiefsplitter`](#chiefsplitter) |
 
 ## tsslib-rs
 
-**Repo:** https://github.com/KarpelesLab/tsslib-rs · **Crate:** `tsslib` (crates.io `0.2.17`; **use 0.2.17 or later**, see the security gotchas) · **License:** MIT · **Status:** usable. FROST and DKLs23 are the main paths. `mldsatss`, `ecdsatss` and `eddsatss` are experimental and unaudited.
+**Repo:** https://github.com/KarpelesLab/tsslib-rs · **Crate:** `tsslib` (crates.io `0.2.18`; **use 0.2.17 or later**, see the security gotchas) · **License:** MIT · **Status:** usable. FROST and DKLs23 are the main paths. `mldsatss`, `ecdsatss` and `eddsatss` are experimental and unaudited.
 
 A pure-Rust threshold signature library. It started as a port of the Go [`tss-lib`](https://github.com/KarpelesLab/tss-lib),
 but upstream dropped all references to Go tss-lib in October 2026 (commit b835506), so do not assume compatibility with
@@ -116,6 +120,12 @@ let saved = keys[0].to_json()?;                        // stable JSON save forma
 - **KOS leak before 0.2.17:** see the security note above. 0.2.17 also documents that a KOS check failure blamed on a
   peer may leak one bit of this party's OT-sender secret per probe; stop signing with that peer on the existing pairwise
   OT state and rebuild it with `PairSetupParty` first.
+- **0.2.18 (audit hardening, recommended):** FROST signing, key images and resharing now verify the committee against
+  the group key and reject a committee whose size does not exceed the key's threshold, where older versions silently
+  returned a wrong key image or hardened child. Keys are validated (`validate_basic`, now also rejecting duplicate
+  identifiers) at the start of each of these; `from_json`/`from_bytes` still do not validate. It also hedges every FROST
+  proof-of-knowledge nonce and wipes OT and nonce buffers. No wire or save-format change. A `dklstss` echo mismatch now
+  names both the dealer and the echoer, so treat both as suspects.
 - **`n ≤ 2t` keygen, fixed in 0.2.15** (commit 3c1c532): before it, colluding dealers that move last could end up knowing
   the whole key when `n ≤ 2t` (2-of-2, 3-of-3, ...). Each dealer now proves knowledge of its constant term. This changed
   the keygen round-1 messages, so all parties must run 0.2.15 or later. Rushing dealers can still bias the key's
@@ -127,12 +137,12 @@ let saved = keys[0].to_json()?;                        // stable JSON save forma
 - **`dklstss` and `ecdsatss` send VSS shares in the clear.** Their point-to-point messages must travel over a confidential
   channel (TLS, Noise, ...), or anyone reading the transport can rebuild the key. The FROST, `eddsatss` and `mldsatss`
   keygens and reshares seal shares end to end.
-- The README's install snippets say `version = "0.3"`, but crates.io is at 0.2.17. Use `0.2`.
+- The README's install snippets say `version = "0.3"`, but crates.io is at 0.2.18. Use `0.2`.
 - `purecrypto` must resolve to 0.10 across your whole dependency graph, because its types cross crate boundaries.
 
 ## outscript-rs
 
-**Repo:** https://github.com/KarpelesLab/outscript-rs · **Crate:** `outscript` (crates.io `0.3.0`) · **License:** MIT · **Status:** usable. It is actively developed and verified against BIP-174 test vectors.
+**Repo:** https://github.com/KarpelesLab/outscript-rs · **Crate:** `outscript` (crates.io `0.4.0`) · **License:** MIT · **Status:** usable. It is actively developed and verified against BIP-174 test vectors.
 
 A Rust port of Go [`outscript`](https://github.com/KarpelesLab/outscript). It generates output scripts and
 addresses, parses addresses, and builds and signs transactions for Bitcoin-family chains (BTC, BCH, LTC, DOGE,
@@ -151,14 +161,14 @@ or Cardano Plutus, certificates or metadata. There is no coin selection. Monero 
 **Add it:**
 ```toml
 [dependencies]
-outscript = "0.3"
+outscript = "0.4"
 # only some chains, no_std with alloc:
-# outscript = { version = "0.3", default-features = false, features = ["alloc", "bitcoin", "evm"] }
+# outscript = { version = "0.4", default-features = false, features = ["alloc", "bitcoin", "evm"] }   # add "serde" for JSON forms
 ```
 
 **Key features / cargo features:**
 - Runtime tiers: `std` (the default, which adds `std::io` adapters), `alloc` (`Script`/`Out`, parsing, all tx
-  types, RLP/CBOR/JSON, multi-part UR/BBQr), and none (a heap-free core that writes into caller buffers:
+  types, RLP/CBOR, multi-part UR/BBQr; since 0.4 JSON and serde derives need the separate `serde` feature), and none (a heap-free core that writes into caller buffers:
   `generate_script`, `address::encode_address_to_slice`, `psbt::Psbt`, `btcraw::RawTx`, `evmraw::RawEvmTx`,
   `zcashtx::ZcashTx`).
 - Chain features: `bitcoin`, `evm`, `solana`, `cardano`, `massa`, `zcash`, `tron` (added in 0.2.6), `monero` and
@@ -166,6 +176,10 @@ outscript = "0.3"
   `zcash-sapling-prover` (needs the Sapling parameters at run time) and `zcash-orchard-prover` (both non-default). Transport features: `bcur` (Uniform
   Resources) and `bbqr` (Coinkite BBQr). Curve features: `secp256k1`, `ed25519`. All chain and transport features
   are on by default.
+- Since 0.3.1: `bip32` (secp256k1 extended keys and paths) and `bip39` (mnemonics and seed), both default features;
+  `btcmessage` (signed messages: digest, key recovery, verification); `btcscript` (script evaluation, verifying an input
+  against the output it spends, checked against Bitcoin Core's script/tx/sighash vectors). 0.4.0 adds the
+  `bitcoin-regtest` network (`bcrt`), P2TR on every segwit network and bech32m addresses for witness versions 1-16.
 - Transaction types: `BtcTx` + `BtcTxSign`, `psbt::Psbt`, `taproot` (script trees, control blocks),
   `EvmTx` / `RawEvmTx` (legacy, EIP-2930, EIP-1559), `solana::new_solana_tx` / `_v0` / `_v1`, `CardanoTx`
   (including CIP-1852 HD derivation via `cardano_icarus_master_key`), `zcashtx::ZcashTx` (v5, ZIP-244; v6, ZIP-229), `zcash_builder::Builder`
@@ -194,7 +208,10 @@ let signed = tx.bytes();
 - With `default-features = false`, every chain is disabled too, so name the ones you need. Formats for disabled
   chains are simply "unknown".
 - Taproot and unified-sighash inputs need `.amount(..)` and `.prev_script(..)` on `BtcTxSign`.
-- Some `no_std` snippets in the README still say `version = "0.1"`. The current version is 0.3.
+- Some `no_std` snippets in the README still say `version = "0.1"`. The current version is 0.4.
+- **Breaking in 0.4.0:** `alloc` no longer brings serde/JSON. With `default-features = false`, add `serde` if you use the
+  JSON forms (`Out`, `BtcAmount`, `BtcTx`, `EvmTx`, `U256`, Zano `ViewWalletData`). `U256`/`I256` are now fixed-width on
+  purecrypto's `bignum::Uint` instead of num-bigint.
 - `EvmTx` and `CardanoTx` are `#[non_exhaustive]` since 0.2.8: start from `EvmTx::default()` /
   `CardanoTx::default()` and assign fields; struct literals no longer compile outside the crate. 0.3 also dropped the `p2wsh:p2wpkh` format,
   `EvmTx::sign` refuses a transaction with no chain id, and unimplemented ECDSA sighash types return
@@ -202,7 +219,7 @@ let signed = tx.bytes();
 - The default `bbqr` feature turns on `compcol` 0.8's `embed` feature graph-wide, so every compcol 0.8 user in the
   same build (for example purecrypto's `cert-compression`) gets the small heap-free deflate. Use
   `default-features = false` without `bbqr` if that matters.
-- 0.3.0 requires `purecrypto` ^0.10. Keep `purecrypto` at 0.10 across the whole graph (tsslib 0.2.16+ needs it too), or you get two copies whose types don't mix.
+- 0.3 and 0.4 require `purecrypto` ^0.10. Keep `purecrypto` at 0.10 across the whole graph (tsslib 0.2.16+ needs it too), or you get two copies whose types don't mix.
 
 ## ethrpc-rs
 
@@ -317,23 +334,23 @@ for kv in r.iter() {
 
 ## lsdk
 
-**Repo:** https://github.com/KarpelesLab/lsdk · **Crate:** `lsdk` library + `lsdk` CLI (crates.io `0.1.1`; HW.1 / original Nano support (`btchip` feature, `lsdk hw1 …`), `app load --legacy-layout` and `ca install --regular` are on master only, so install from git for them) · **License:** MIT (the Bitcoin client-command interpreter `src/apps/btc/merkle.rs` is a port of the vendor's Apache-2.0 reference client) · **MSRV:** 1.95, edition 2024 · **Status:** usable, very new (first release 2026-11-10) and moving fast. Web console: https://karpeleslab.github.io/lsdk/
+**Repo:** https://github.com/KarpelesLab/lsdk · **Crate:** `lsdk` library + `lsdk` CLI (crates.io `0.3.1`; HW.1 / original Nano support (`btchip` feature, `lsdk hw1 …`) has been released since 0.2.0) · **License:** MIT (the Bitcoin client-command interpreter `src/apps/btc/merkle.rs` is a port of the vendor's Apache-2.0 reference client) · **MSRV:** 1.95, edition 2024 · **Status:** usable, very new (first release 2026-11-10) and moving fast. Web console: https://karpeleslab.github.io/lsdk/
 
 A Rust SDK, CLI and browser console for hardware wallets that run the BOLOS operating system (Nano S, Nano S Plus, Nano X, Stax, Flex, Nano Gen5), over native USB HID or WebHID from wasm. It covers the dashboard (device info, list/open/quit apps, rename, battery, language packs, screensaver, raw APDUs), genuine checks (online through the vendor HSM over websocket, or **offline** by verifying the device attestation against pinned issuer keys), app install/uninstall and firmware updates through the vendor HSM, the dashboard secure channel (custom CA, sideloading apps from their ELF, memory info, endorsement keys), self-hosted seed backup through the Recover protocol (your own CA as the backup service), and app clients for Ethereum/EVM, Bitcoin (wallet policies, PSBT) and Solana. Transactions are built with [`outscript`](#outscript-rs), crypto comes from [`purecrypto`](https://github.com/KarpelesLab/purecrypto), HTTP and the HSM websocket go through `rsurl`, and on Linux it falls back to raw usbfs through [`rawusb`](ui-hardware.md#rawusb) when the hidraw node is not accessible. Not affiliated with the device manufacturer.
 
 **Use it when:** you need to drive a BOLOS hardware wallet from Rust or the browser: derive and display addresses, sign EVM / PSBT / Solana transactions on the device, run an offline genuine check, manage apps and firmware without the vendor's desktop app, or sideload your own app during development.
-**Don't use it when / limits:** no BLE or emulator (Speculos) transport ships; `Transport` is a one-method trait, so you can add one. Only the Ethereum, Bitcoin and Solana app clients exist (plus legacy BTChip on master). The HSM operations (online genuine check, install, firmware) depend on the vendor's servers. Vendor endorsement (`endorse setup --vendor`) did not work as of 2026-11 (the HSM sends an empty certificate; lsdk refuses to forward it). A genuine check proves the secure element and its firmware, not that the rest of the device is free of added hardware.
+**Don't use it when / limits:** no BLE transport ships. `transport::tcp::TcpTransport` (`--tcp host:port`) speaks Speculos's APDU protocol, and `lsdk serve` exposes a USB device over that protocol. `Transport` is a one-method trait, so you can add one. Only the Ethereum, Bitcoin and Solana app clients exist (plus legacy BTChip). The HSM operations (online genuine check, install, firmware) depend on the vendor's servers. Vendor endorsement (`endorse setup --vendor`) did not work as of 2026-11 (the HSM sends an empty certificate; lsdk refuses to forward it). A genuine check proves the secure element and its firmware, not that the rest of the device is free of added hardware.
 
 **Add it:**
 ```toml
 [dependencies]
-lsdk = { version = "0.1", features = ["manager", "attestation", "eth"] }   # default = ["hid"]
+lsdk = { version = "0.3", features = ["manager", "attestation", "eth"] }   # default = ["hid"]
 tokio = { version = "1", features = ["rt", "macros"] }   # any executor works; lsdk does not need tokio
 hex = "0.4"                                              # only for the example output
 ```
 ```sh
-cargo install lsdk --features cli                                    # 0.1.1
-cargo install --git https://github.com/KarpelesLab/lsdk --features cli   # master (HW.1 support)
+cargo install lsdk --features cli                                    # 0.3.1
+cargo install --git https://github.com/KarpelesLab/lsdk --features cli   # master
 lsdk info; lsdk genuine --offline; lsdk install Bitcoin; lsdk eth address --display
 ```
 Native HID on Linux needs `libudev` and a udev rule for vendor id `2c97` (the README gives it); the browser console needs a Chromium-based browser.
@@ -341,15 +358,16 @@ Native HID on Linux needs `libudev` and a udev rule for vendor id `2c97` (the RE
 **Key features / cargo features:**
 - core (always): `Device<T: Transport>` dashboard commands (`get_version`, `list_apps`, `open_app`, `get_battery_status`, …), `Apdu`/`Response`/`StatusWord`, HID framing, `DeviceModel`, `path::DerivationPath` (`FromStr`).
 - `hid` (default): `transport::hid::HidTransport` (`open_first`, `list`, `open`, `wait_and_open`, `open_usbfs`). `webhid`: `WebHidTransport` (wasm32).
-- `attestation`: `attestation::offline_genuine_check(&device, &extra_issuers, &mut on_event) -> Attestation { genuine, issuer, proof_of_possession, .. }`, no network.
+- `attestation`: `attestation::offline_genuine_check(&device, &root_key, &issuers, &mut on_event) -> Attestation { genuine, issuer, proof_of_possession, .. }`, with no network. `issuers` must not be empty: pass `known_issuers()` (the vendor's), extended or replaced by your own. `RootKey` (`generate()`, `from_bytes()`) authenticates the host; use your custom-CA key to avoid the foreign-manager prompt. `verify_device_message` checks a message signed with a device attestation key (0.3.1).
 - `manager` (= `manager-api` + `hsm`): `manager::Manager` (`Default` = vendor endpoints) with `genuine_check`, `install_app`, `install_app_with_deps`, `uninstall_app_by_name`, `check_firmware_update`, `install_osu`, language packs.
 - `scp`: secure channel (`setup_custom_ca`, `list_apps`, `delete_app`, `hash_firmware`, …); `loader`: `AppImage::from_elf` / `from_ihex` for sideloading; `recover`: Recover-protocol seed backup with your own CA.
-- `eth`, `btc`, `sol`, `apps`: `apps::eth::EthApp`, `apps::btc::BtcApp` (`default_policy`, `register_wallet`, `get_wallet_address_checked`, `sign_psbt`; `apps::btc::psbt::build_psbt`), `apps::sol::SolApp`. On master `apps` also enables `btchip`.
+- `eth`, `btc`, `sol`, `apps`: `apps::eth::EthApp`, `apps::btc::BtcApp` (`default_policy`, `register_wallet`, `get_wallet_address_checked`, `sign_psbt`; `apps::btc::psbt::build_psbt`), `apps::sol::SolApp`. `apps` also enables `btchip` (HW.1 / original Nano).
 - `full` (everything native), `wasm` (JS bindings for the web console), `cli`, `serde`.
 
-**Example (verified to compile against crates.io 0.1.1; not run against a device):**
+**Example (verified to compile against crates.io 0.3.1; not run against a device):**
 ```rust
-use lsdk::{Device, transport::hid::HidTransport, manager::Manager, attestation::offline_genuine_check};
+use lsdk::{Device, transport::hid::HidTransport, manager::Manager};
+use lsdk::attestation::{offline_genuine_check, known_issuers, RootKey};
 use lsdk::apps::eth::{EthApp, EvmTx, EvmTxType, parse_units};
 
 #[tokio::main(flavor = "current_thread")]
@@ -359,7 +377,9 @@ async fn main() -> lsdk::Result<()> {
     println!("{} SE {}", os.model().map(|m| m.name()).unwrap_or("?"), os.se_version);
 
     // Offline genuine check: attestation verified against pinned issuer keys.
-    let att = offline_genuine_check(&device, &[], &mut |ev| println!("{ev:?}")).await?;
+    // `root` authenticates the host (your custom-CA key avoids the foreign-manager prompt).
+    let root = RootKey::generate()?;
+    let att = offline_genuine_check(&device, &root, &known_issuers(), &mut |ev| println!("{ev:?}")).await?;
     println!("genuine: {} (issuer {:?})", att.genuine, att.issuer);
 
     // Vendor HSM over websocket; the user approves on the device.
@@ -388,6 +408,8 @@ async fn main() -> lsdk::Result<()> {
 ```
 
 **Gotchas:**
+- **Breaking in 0.2.0:** `offline_genuine_check` takes a `&RootKey` and a non-empty issuer list (`known_issuers()`), and `RootKey` moved to `attestation` (still re-exported from `scp`). Code written for 0.1.x does not compile.
+- CLI additions released in 0.2.0-0.3.1: `lsdk console` (an interactive secure-channel console), `firmware paths|download|from-log|mcu`, `firmware update --skip-mcu/--log`, `genuine --device-key` (runs against a dumped SE attestation key on an emulated device), `app download`, `factory` sub-tests, `serve` and `--tcp`. Pre-1.4 (Nano S 1.3.x) sideloading, including CA-signed installs, works.
 - The README examples are out of date: `install_app_with_deps` takes an `installed: Option<&[String]>` argument before the callback, and `EvmTx` is `#[non_exhaustive]` (outscript ≥ 0.2.8), so `EvmTx { .., ..Default::default() }` does not compile outside outscript. Build it from `EvmTx::default()`. `EvmTx::to_bytes()` returns `Result<_, outscript::Error>`, which has no `From` conversion into `lsdk::Error`.
 - Many dashboard commands prompt the user on the device (listing apps, reading the device name, opening the secure channel). The library never lists apps implicitly for that reason. Pass `installed` if you know it.
 - Manager/HSM and secure-channel operations require the device to be on the dashboard (`Error::DashboardExpected`); app clients need the app open (`device.open_app("Ethereum")`).
@@ -395,22 +417,58 @@ async fn main() -> lsdk::Result<()> {
 - `HidTransport::exchange` is `async` in name only: it blocks the calling thread on hidapi until the device answers (which includes waiting for the user to confirm). `Transport` is an `async fn` trait with no `Send` bound, so code generic over `T: Transport` cannot `tokio::spawn` its futures; a current-thread runtime is the simplest fit.
 - The raw-usbfs fallback detaches the kernel HID driver from the interface while open and re-attaches it on drop.
 
+## wltemu
+
+**Repo:** https://github.com/KarpelesLab/wltemu · **Crate:** `wltemu` library + `wltemu` CLI (git only; `version = "0.0.0"`, not on crates.io) · **License:** MIT (firmware it runs is under the vendors' terms) · **MSRV:** 1.95, edition 2024 · **Status:** early, moving daily. Trezor One and Model T firmware reach their UI and are driven by scenarios (onboarding, restore, passphrase, sign message, sign BTC); the Coldcard, OneKey and Trezor Safe 3 rev. B / Safe 5 boards boot their bootloaders; Safe 3 rev. A and Safe 7 are planned. The README still says "scaffold, no wallet boots yet": follow `wltemu models` instead. Web UI: https://karpeleslab.github.io/wltemu/
+
+A hardware-level emulator for hardware wallets: each wallet is its circuit board (MCU and peripherals, secure elements, display controller, buttons/keypad/touch, USB, SD card) built on [rsemu](systems-toolchain.md#rsemu) from `.board` files in `machines/`, and **unmodified vendor firmware** runs as machine code. Models: Coldcard Mk3/Mk4/Mk5/Q (stock and TibaneLabs CatCard firmware), Trezor One/T/Safe 3/Safe 5/Safe 7, OneKey Classic/Classic 1S/Touch/Pro. It includes a firmware fetcher (`wltemu fw`) that checks Coinkite's PGP-signed list against a pinned key, uses GitHub release digests for CatCard/OneKey, and records the first-seen SHA-256 of Trezor images (Trezor publishes no checksums, so those are marked UNVERIFIED); a scenario language (`.wlt`) with key presses, touches, waits on screen hashes or text read by a learned glyph matcher, host commands and loops; independent Bitcoin checks (`wltemu::drive::btc`: BIP-39/32, addresses, signed messages, transaction verification from [`outscript`](#outscript-rs)); a matrix runner over firmware versions (JSON, JUnit, contact sheet); USB bridges for vendor host tools; and a browser build (plain C-ABI wasm, Vue UI) or `wltemu serve` (native emulator behind the same UI over WebSocket). Networking is [rsurl](crypto-networking.md#rsurl), crypto [purecrypto](crypto-networking.md#purecrypto), SD images [fstool](apps-engines.md#fstool). `unsafe_code = "deny"`; the library outside the CLI is meant to stay `no_std + alloc`.
+
+**Use it when:** you want to test host software (trezorlib/`trezorctl`, Coinkite `ckcc`) against real firmware without a device, compare firmware versions, script a wallet's UI end to end, or study firmware behaviour on a deterministic machine.
+**Don't use it when / limits:** most models only boot their bootloader so far. No vendor firmware or fonts are shipped: images are fetched at run time, and text-reading scenarios need a glyph font you learn from renders (`wltemu glyphs learn`). Scenario speed is a fraction of real time (docs say about ×0.05 for scenarios; a plain `run` of the Trezor One did 2 s of virtual time in 6.6 s). The `Wallet` trait has no snapshot/restore yet. `--seed` works only on Trezor boards. Not on crates.io, and its API is not stable.
+
+**Install / run:**
+```sh
+cargo install --git https://github.com/KarpelesLab/wltemu    # default features: cli, coldcard, trezor, onekey
+wltemu models                                   # every model, its chips and status (planned/boots/runs/verified)
+wltemu fw list trezor-t1b1                      # published images (cache: ~/.cache/wltemu/fw, --cache DIR)
+wltemu fw fetch trezor-t1b1 1.14.3              # prints the cached path
+wltemu inspect <image>                          # identify an image: format, version, model (JSON)
+wltemu run trezor-t1b1 <image> 2000             # 2000 ms of virtual time, screen printed in the terminal
+wltemu run trezor-t1b1 <image> --bridge udp:21324   # then: trezorctl -p udp:127.0.0.1:21324 get-features
+WLTEMU_BOOTLOADER=coldcard-mk3-4.1.9.dfu wltemu run coldcard-mk3 catcard-mk3.dfu --bridge ckcc   # ckcc -x
+wltemu script scenarios/trezor-t1b1/onboarding.wlt --out /tmp/t1-onboarding
+wltemu serve --listen 127.0.0.1:8080            # local web UI backend
+```
+Browser build: `cargo rustc --crate-type cdylib --target wasm32-unknown-unknown --no-default-features --features web --release`, then `web/` (`npm ci`), see `web/README.md`.
+
+**Key features / cargo features:** `cli` (default; CLI, HTTPS via rsurl, PGP check via purecrypto, `fat`, `btc`), `coldcard`, `trezor`, `onekey` (default; each pulls the rsemu machines/devices it needs), `std`, `btc` (outscript checks), `fat` (SD card images via fstool; native only), `wasm`, `web` (= `wasm` + all wallets + `btc`, no `fat`). Library entry points: `wltemu::wallet::open(id, &image) -> Result<Box<dyn Wallet>>` (`open_with` for a separate bootloader, `open_opts` for a seed), `wltemu::drive::Driver::new(wallet)` with `press`, `type_text`, `wait_until(&Predicate, timeout_ns)`, `png`, `wltemu::catalog::model(id)`.
+
+**Gotchas:**
+- Trust: Trezor images are UNVERIFIED (no published hash); Coldcard lists are checked against Coinkite's pinned PGP key on every read; GitHub assets without a `digest` are not offered.
+- Text predicates and the Trezor scenarios need the glyph font (`trezor-t1b1.glyphs`), which is not in the repo; learn it first (`scenarios/trezor-t1b1/README.md`).
+- Host tools time out because the emulator is slower than real time: raise `CKCC_DEFAULT_TIMEOUT` (ms) for ckcc.
+- Coldcard runs need the bootloader from a separate factory image: `WLTEMU_BOOTLOADER=<file>` or `wltemu fw fetch <model> <ver> --factory`. Trezor images carry theirs.
+- Pinned to rsemu `0.0.27` with `default-features = false`; generic chips go upstream into rsemu, board glue stays here.
+
 ## libwallet
 
 **Repo:** https://github.com/KarpelesLab/libwallet · **Crate:** `libwallet` (not on crates.io; built as `cdylib`/`staticlib`/`rlib` from `rust/`). The Dart client is on pub.dev as `libwallet`. · **License:** Karpeles Lab Non-Commercial (free for personal, educational, and under 10k MAU; commercial use requires a license) · **Status:** usable application backend, still evolving.
 
 A complete TSS cryptocurrency wallet backend. Keys are held as threshold shares (via `tsslib`) across several
 locations, so a wallet can be recovered without a single point of compromise. It supports EVM chains,
-Bitcoin-family chains and Solana: balances, transfers, ERC-20/SPL tokens, NFTs, WalletConnect/Web3, price quotes,
-and backup and restore. It composes `tsslib`, `outscript`, `ethrpc-rs`, `bottlers`, `graphitesql` (pure-Rust
-SQLite), `rsurl`, `spotlib` and `klbfw`. It is a Rust port of an earlier Go implementation.
+Bitcoin-family chains, Solana and Tron: balances, transfers, ERC-20/SPL/TRC-20 tokens, NFTs, WalletConnect/Web3,
+price quotes, DEX and cross-chain (THORChain) swaps, Bitcoin coin control, backup and restore, recovery of funds from
+other wallets' secrets (`Recovery:*`), and hardware signers (BOLOS devices through [`lsdk`](#lsdk), CatCard, air-gapped
+QR signers). It composes `tsslib`, `outscript`, `ethrpc-rs`, `bottlers`, `graphitesql` (pure-Rust SQLite), `rsurl`,
+`spotlib`, `klbfw`, `lsdk`, `compcol` and `anyd`. It is a Rust port of an earlier Go implementation.
 
 **Use it when:** you are building a wallet app (Flutter, native, or browser) and want the whole backend: storage,
 chain logic, and TSS signing ceremonies.
 **Don't use it when / limits:** you only need a building block, in which case depend on `tsslib` / `outscript` /
 `ethrpc-rs` directly. It is not meant as a Rust library dependency: its API is a JSON request/response FFI. Check
-the license before commercial use. The TSS, networking and database layers are native-only. The WASM build
-currently covers the offline single-key core (`walletcore`: BIP-39, HD derivation, Solana tx building, signing).
+the license before commercial use. The WASM build runs the same request handlers in the browser, including
+TSS reshare and passkeys, on browser variants of its dependencies (`spotlib`'s fetch/WebSocket transport, `klbfw` REST
+over Spot, `lsdk` over WebHID). tokio, the threaded native transports and USB HID (hidapi) are native-only.
 
 **Build / use:**
 ```bash
@@ -431,8 +489,11 @@ make dart-native  # stage the native lib for the local Dart client
   GitHub Releases for Android, iOS, macOS and Linux.
 
 **Gotchas:** Panics never cross the FFI boundary, because every export is wrapped in `catch_unwind`. The crate
-requires `purecrypto` 0.10 across the whole graph (the Rust workspace pins `0.10.1` and MSRV 1.95). Open TODOs include reshare improvements, Token-2022 transfer
-fees, and Bitcoin transaction history.
+requires `purecrypto` 0.10 across the whole graph (it pins `0.10.5`, with `tsslib` 0.2.18, and MSRV 1.95). 0.5.16
+(2026-12-04) fixed audit findings, including two rated high: transfers could send the native coin instead of the named
+asset, or sign an `Amount`'s bare significand. Upgrade from earlier releases. Every wallet is a 2-of-3 committee
+(device share, password share with Argon2id KDF since 0.5.11, server share); see `docs/key-handling.md`. Open TODOs
+include reshare improvements and Token-2022 transfer fees.
 
 ## btcwallet
 

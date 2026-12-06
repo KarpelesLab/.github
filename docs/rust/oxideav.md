@@ -1,6 +1,6 @@
 # OxideAV: pure-Rust media framework
 
-OxideAV (https://github.com/OxideAV, about 149 repos) is a media transcoding and streaming framework written entirely in Rust, in the same space as FFmpeg. Every codec, container and filter is implemented clean-room from the specs. It wraps no C codec libraries and uses no `*-sys` crates. The only FFI is in the optional hardware-acceleration bridges, which load OS libraries at runtime through `libloading`. The framework is one ecosystem: `oxideav-core` defines the types, traits and registries, each format lives in its own `oxideav-<name>` crate that plugs into those registries, `oxideav-meta` wires everything together behind cargo features, and `oxideav-workspace` builds the `oxideav` CLI and the `oxideplay` player on top. License is MIT across the org, with edition 2021 and MSRV 1.80.
+OxideAV (https://github.com/OxideAV, about 150 repos) is a media transcoding and streaming framework written entirely in Rust, in the same space as FFmpeg. Every codec, container and filter is implemented clean-room from the specs. It wraps no C codec libraries and uses no `*-sys` crates. The only FFI is in the optional hardware-acceleration bridges, which load OS libraries at runtime through the [`dlsym`](systems-toolchain.md#dlsym) crate. The framework is one ecosystem: `oxideav-core` defines the types, traits and registries, each format lives in its own `oxideav-<name>` crate that plugs into those registries, `oxideav-meta` wires everything together behind cargo features, and `oxideav-workspace` builds the `oxideav` CLI and the `oxideplay` player on top. License is MIT across the org, with edition 2021 and MSRV 1.80.
 
 **Maturity:** active, experimental (versions 0.0.x/0.1.x, commits daily). The format coverage is very broad and many codecs are validated bit-exact against conformance corpora. However, the published crates.io snapshots of individual crates are out of step with one another, and some end-to-end CLI paths fail today (see [CLI gotchas](#cli-gotchas)). Pin exact versions and test your specific path.
 
@@ -9,7 +9,7 @@ OxideAV (https://github.com/OxideAV, about 149 repos) is a media transcoding and
 | Need | Use |
 |------|-----|
 | Decode/encode one format in-process with minimal deps | `oxideav-core` + the one format crate, e.g. `oxideav-flac` ([library usage](#library-usage)) |
-| Register "everything" into one context | `oxideav-meta` `0.0.3`+ (not 0.0.1) ([depending](#depending-on-it)) |
+| Register "everything" into one context | `oxideav-meta` `0.0.3`+ (not 0.0.1; latest 0.0.4, 2026-11-08) ([depending](#depending-on-it)) |
 | Open any image/audio/video/PDF/3D file with one call | [`oxideav-io`](#oxideav-io-one-call-openprobe) |
 | Multi-output, multithreaded transcode graph from JSON | `oxideav-pipeline` (`Job` + `Executor`) or `oxideav run` |
 | Command-line probe/remux/transcode | [`oxideav` CLI](#cli-oxideav) (binary from GitHub Releases or built from the workspace) |
@@ -80,15 +80,15 @@ Bytes -> ContainerRegistry.probe_input -> Demuxer --Packet--> Decoder --Frame-->
 
 ## Depending on it
 
-crates.io status was last checked on 2026-11-07 (the `oxideav-meta`, `oxideav` and `oxideav-image` rows; the rest on 2026-10-04). The code examples below were compiled and run against the crates.io versions shown.
+crates.io versions were last checked on 2026-12-06 (examples compiled on 2026-11-07 / 2026-10-04 as noted). The code examples below were compiled and run against the crates.io versions shown.
 
 | Approach | Cargo | Notes |
 |---|---|---|
 | **Individual crates (recommended for libraries)** | `oxideav-core = "0.1"` + e.g. `oxideav-flac = "0.0"`, `oxideav-basic = "0.0"`, `oxideav-pipeline = "0.1"`, `oxideav-mkv = "0.0"`, `oxideav-h264 = "0.1"`, `oxideav-png = "0.1"`, `oxideav-pixfmt = "0.1"` | Call each crate's `register(&mut ctx)`. Compiles cleanly against current `oxideav-core 0.1.x`. |
 | **Everything via `oxideav-meta`** | `oxideav-meta = { version = "0.0.3", default-features = false, features = ["pure-rust"] }` | **Fixed on crates.io:** `oxideav-meta 0.0.3` (2026-10-15) works. With `pure-rust`, `register_all` registered 137 decoders and 118 encoders in our test (2026-11-07), and the `3d` preset now builds because `oxideav-step 0.0.1` is a real release. Avoid `0.0.1` (its `register_all` is empty). Git master is still an option for the newest siblings. |
-| Facade `oxideav` | `oxideav = "0.0.5"` | `oxideav 0.0.5` (2026-10-25) compiles against current `oxideav-core 0.1.x`; `0.0.3` did not. It only re-exports core/pipeline/source, so you can equally use `oxideav-core` and `oxideav-pipeline` directly. |
-| `oxideav-io` (one-call open) | `oxideav-io = "0.1"` | `0.1.1`. Its default `full` feature pulls `oxideav-meta` `0.0.x` from crates.io, which now resolves to the working 0.0.3 (not re-tested here). `default-features = false, features = ["registry"]` plus the `*_with` functions still works if you build your own context. |
-| Images only | `oxideav-image = "0.0.5"` + the format crates | See [oxideav-image](#oxideav-image-one-entry-point-for-every-registered-image-format). |
+| Facade `oxideav` | `oxideav = "0.0.6"` | `oxideav 0.0.6` (2026-11-07; 0.0.5 too) compiles against current `oxideav-core 0.1.x`; `0.0.3` did not. It only re-exports core/pipeline/source, so you can equally use `oxideav-core` and `oxideav-pipeline` directly. |
+| `oxideav-io` (one-call open) | `oxideav-io = "0.1"` | `0.1.2`. Its default `full` feature pulls `oxideav-meta` `0.0.x` from crates.io, which now resolves to 0.0.4 (not re-tested here). `default-features = false, features = ["registry"]` plus the `*_with` functions still works if you build your own context. |
+| Images only | `oxideav-image = "0.0.7"` + the format crates | See [oxideav-image](#oxideav-image-one-entry-point-for-every-registered-image-format). |
 | Hacking on the framework | `git clone https://github.com/OxideAV/oxideav-workspace && ./scripts/update-crates.sh && cargo build --workspace` | `update-crates.sh` uses `gh` to clone every sibling into `crates/`, and `[patch.crates-io]` points all `oxideav-*` deps at those local clones. A bare checkout does not build. |
 
 **The `[patch.crates-io]` workaround for `oxideav-step` is no longer needed** (it was required while crates.io `oxideav-step` was an empty `0.0.0` placeholder; `0.0.1` was published on 2026-10-06).
@@ -96,7 +96,7 @@ crates.io status was last checked on 2026-11-07 (the `oxideav-meta`, `oxideav` a
 `oxideav-meta` presets:
 - `all` (default)
 - `pure-rust` (`all` minus hwaccel)
-- `audio`, `video`, `image`, `subtitles`, `3d`, `hwaccel`, `source-drivers`
+- `audio`, `video`, `image`, `assets` (machine-embroidery designs), `subtitles`, `3d`, `hwaccel`, `source-drivers`
 - `3d` is `mesh3d, stl, obj, gltf, usdz, fbx, ifc, vrml, x3d, step, render`. `oxideav-render-vulkan` is deliberately not in meta.
 - Per-crate features named after the crate's short name (`aac`, `h264`, `mp4`, ...). `oxideav-mod` is `amiga-mod`.
 - `vfw` is opt-in only.
@@ -104,21 +104,23 @@ crates.io status was last checked on 2026-11-07 (the `oxideav-meta`, `oxideav` a
 Introspection constants: `ENABLED_SIBLINGS`, `ENABLED_SIBLINGS_BY_CATEGORY` and `category_of("aac")`. `populate_mesh3d_registry(&mut Mesh3DRegistry)` sits behind the `mesh3d` feature.
 
 These crates are **not** wired into meta; call their `register` yourself:
-- `oxideav-bmp`, `-ico`, `-tiff`
-- `-evc`, `-vc2`
-- `-midi`, `-nsf`
+- `oxideav-evc`, `-vc2`
+- `-midi`
+- `-dts`, `-cook`, `-wavpack`, `-lagarith`, `-indeo`, `-aptx`
 - `-rtmp` (source registry: `oxideav_rtmp::register(&mut ctx.sources)`)
 
-Yanked or unpublished (git only): `oxideav-dts`, `-cook`, `-wavpack`, `-lagarith`, `-indeo`, `-aptx`, and the archived `-aiff`.
+`-bmp`, `-ico` and `-tiff` (in the `image` preset) and `-nsf` (in `audio`) have been wired since `oxideav-meta` 0.0.4.
+
+`oxideav-dts`, `-cook`, `-wavpack`, `-lagarith`, `-indeo` and `-aptx` now have current (non-yanked) crates.io releases; only their earliest versions were yanked. The archived `-aiff` has only a yanked release (0.0.1).
 
 **Version-skew warning:** each crate is released independently, so crates.io versions can lag each other and git. As of 2026-10-04 the latest crates.io releases of core, pipeline, mp4, mkv, aac, h264, png, opus and io all compile together on `oxideav-core 0.1.37`, but some combinations still fail at runtime: with `oxideav-mp4 0.0.10` + `oxideav-aac 0.1.7`, every AAC packet from an MP4 is rejected with `packet has neither an ADTS nor a LOAS syncword` (H.264 from the same file decodes). For the widest format coverage, build from the workspace. For a library, pin exact versions that you have tested together.
 
 ## CLI: `oxideav`
 
 **Install:**
-- Prebuilt tarballs are on https://github.com/OxideAV/oxideav-workspace/releases (latest is still `v0.0.5`, 2026-05-27, rechecked 2026-11-07, for linux-x86_64, macos-universal and windows-x86_64). They bundle `oxideav` and `oxideplay`. The release is much older than the code: it lacks e.g. an AAC decoder.
+- Prebuilt tarballs are on https://github.com/OxideAV/oxideav-workspace/releases (latest is still `v0.0.5`, 2026-05-27, rechecked 2026-12-06, for linux-x86_64, macos-universal and windows-x86_64). They bundle `oxideav` and `oxideplay`. The release is much older than the code: it lacks e.g. an AAC decoder.
 - Otherwise build it: `cargo build --release -p oxideav-cli` in the workspace. The crate has `publish = false`, so there is no `cargo install`.
-- The engine behind `oxideav convert` is published separately as `oxideav-cli-convert` (crates.io `0.0.8`), which takes `-threads N`.
+- The engine behind `oxideav convert` is published separately as `oxideav-cli-convert` (crates.io `0.0.10`), which takes `-threads N`.
 
 Global flags: `--no-hwaccel`, `--debug`, `--debug-output FILE` and `--buffer-mib N` (prefetch buffer size in MiB). Inputs can be paths or `file://`, `http(s)://` or `rtmp://` URIs.
 
@@ -377,7 +379,7 @@ if oxideav_png::probe(&bytes) {
 
 ### `oxideav-image`: one entry point for every registered image format
 
-`oxideav-image` (crates.io `0.0.5`, MIT, MSRV 1.95; needs `oxideav-core 0.1.43`) is Layer 2 of the image API: it opens, decodes, converts and saves still images and image sequences (animations, pages, HEIF items) through whatever format crates the application registered, with raw RGB/RGBA `Vec<u8>` in and out. It depends only on `oxideav-core` and `oxideav-pixfmt`, never on a format crate, so register the formats you need (or `oxideav_meta::register_all`). oxinfer and `oxideav-cli-convert` use it.
+`oxideav-image` (crates.io `0.0.7`, MIT, MSRV 1.95; needs `oxideav-core 0.1.43`) is Layer 2 of the image API: it opens, decodes, converts and saves still images and image sequences (animations, pages, HEIF items) through whatever format crates the application registered, with raw RGB/RGBA `Vec<u8>` in and out. It depends only on `oxideav-core` and `oxideav-pixfmt`, never on a format crate, so register the formats you need (or `oxideav_meta::register_all`). oxinfer and `oxideav-cli-convert` use it.
 
 ```rust
 // oxideav-core = "0.1.43", oxideav-image = "0.0.5", oxideav-png = "0.1"   (compiled and run)

@@ -1,18 +1,18 @@
 # Karpeles Lab (KarpelesLab)
 
-> Open-source libraries and tools from Karpeles Lab Inc. (Tokyo), mostly Go and a fast-growing pure-Rust ecosystem: no C libraries, no FFI, often no_std with zero third-party crates. These docs tell AI coding agents which package fits a task, the exact crate/module name to depend on, maturity, and verified usage. Sister orgs: OxideAV (pure-Rust media framework), portablesql (Go SQL toolkit) and TibaneLabs (wallets and Solana programs).
+> Open-source libraries and tools from Karpeles Lab Inc. (Tokyo), centred on a pure-Rust ecosystem (where new work happens), plus maintained Go libraries. The Rust crates use no C libraries and no FFI, and are often no_std with zero third-party crates. These docs tell AI coding agents which package fits a task, the exact crate/module name to depend on, maturity, and verified usage. Sister orgs: OxideAV (pure-Rust media framework), portablesql (Go SQL toolkit) and TibaneLabs (wallets and Solana programs).
 
 Before depending on a Rust crate, check its section for the exact crate name (it often differs from the repo name) and whether it is on crates.io or git-only. Where a repo README disagrees with its source code, these docs follow the source.
 
 ## Overview
 
 - [Rust ecosystem overview](docs/rust/README.md): conventions (crate names, crates.io vs git, features, maturity) and how the Rust crates depend on each other
-- [Go packages](docs/go.md): all KarpelesLab Go modules by category (runtimes, cloud, networking, crypto incl. SGX attestation (echeck), blockchain, filesystems, media, parsers, i18n, hardware incl. car-navigation firmware, utilities), with a fuller section on the portablesql psql toolkit (MySQL/PostgreSQL/SQLite)
+- [Go packages](docs/go.md): all KarpelesLab Go modules by category (runtimes, cloud, networking, crypto incl. SGX/TDX attestation (echeck, also a Rust crate), blockchain, filesystems, media, parsers, i18n, hardware incl. car-navigation firmware, utilities), with a fuller section on the portablesql psql toolkit (MySQL/PostgreSQL/SQLite)
 - [Frontend packages](docs/frontend.md): KLB platform client libraries (klbfw JS client and React/Vue/i18next add-ons, klbfw-describe, login modules, vuetemplate, Rust/Swift/Flutter clients); API docs live in https://github.com/KarpelesLab/integration-docs
 
 ## Rust: cryptography, TLS & networking
 
-- [purecrypto](docs/rust/crypto-networking.md#purecrypto): pure-Rust crypto toolkit (no_std core): primitives, RSA/EC, post-quantum (ML-KEM/ML-DSA/SLH-DSA/Falcon), X.509, sans-I/O TLS 1.2/1.3, DTLS, QUIC, C ABI and OpenSSL-style CLI
+- [purecrypto](docs/rust/crypto-networking.md#purecrypto): pure-Rust crypto toolkit (no_std core): primitives, RSA/EC, post-quantum (ML-KEM/ML-DSA/SLH-DSA/Falcon plus opt-in McEliece/FrodoKEM/HQC/BIKE/MAYO/SQIsign/UOV/…), X.509, sans-I/O TLS 1.2/1.3, DTLS, QUIC, C ABI and OpenSSL-style CLI
 - [purecrypto-tpm](docs/rust/crypto-networking.md#purecrypto-tpm): early TPM 2.0 stack (wire protocol, HMAC sessions, seal/unseal) over the Linux device or swtpm, no tpm2-tss
 - [cacrt](docs/rust/crypto-networking.md#cacrt): curated CA root certificates as static DER, no_std/no-alloc, looked up by OpenSSL subject hash
 - [psl2](docs/rust/crypto-networking.md#psl2): Public Suffix List lookups (eTLD+1, cookie domains) with an allocation-free no_std core and built-in IDNA
@@ -23,6 +23,8 @@ Before depending on a Rust crate, check its section for the exact crate name (it
 - [pktkit-rs](docs/rust/crypto-networking.md#pktkit-rs): zero-copy L2/L3 packet toolkit (crate `pktkit`): hubs, userspace TCP, slirp, NAT, WireGuard/OpenVPN, TUN/TAP, AF_XDP
 - [spotlib-rs](docs/rust/crypto-networking.md#spotlib-rs): clients for the Spot end-to-end encrypted messaging network (crates `spotlib`, `spotproto`)
 - [rsupd](docs/rust/crypto-networking.md#rsupd): signed-release publisher CLI and in-place auto-updater trusting a compiled-in Ed25519 fingerprint
+- [ultimate2026](docs/rust/crypto-networking.md#ultimate2026): draft U26 composite schemes (23 signatures, 15 KEMs, DH+CSIDH) with a Rust implementation on purecrypto (`u26` CLI, wasm), plus Python/Go and vectors; experimental, git only
+- [browser_rnd](docs/rust/crypto-networking.md#browser_rnd): identifies the JS engine behind captured `Math.random()` values (IE/Chakra, V8, SpiderMonkey, JavaScriptCore, Dart/Flutter, Hermes) and predicts past and future outputs; library + CLI, git only
 
 ## Rust: compression, encodings & data formats
 
@@ -49,18 +51,21 @@ Before depending on a Rust crate, check its section for the exact crate name (it
 
 - [kintane](docs/rust/systems-toolchain.md#kintane): modular OS kernel from MMU-less MCUs to SMP servers, built with its own kbuild tool, Linux personality
 - [purestd](docs/rust/systems-toolchain.md#purestd): zero-dependency `std` replacement for no_std programs using raw syscalls, never libc (Linux, macOS, WASI)
-- [fullrust](docs/rust/systems-toolchain.md#fullrust): patched rustc (Docker image / GitHub Action) building unmodified crates into static, libc-free Linux x86-64 binaries
+- [fullrust](docs/rust/systems-toolchain.md#fullrust): patched rustc (Docker image / GitHub Action) building unmodified crates into static, libc-free Linux binaries (x86-64, aarch64, i686, armv7); the old fullrust/cargo-fullrust crates are retired and yanked
 - [rustlibc](docs/rust/systems-toolchain.md#rustlibc): early-stage C libc written in Rust, producing librustlibc.a/.so for C programs
 - [latticefoundry](docs/rust/systems-toolchain.md#latticefoundry): clean-room LLVM-like compiler back end (SSA IR, SMT-checked optimizer, x86-64 codegen, linker, JIT, C front end)
 - [qld](docs/rust/systems-toolchain.md#qld): fast parallel linker (ELF for 10 arches, PE/COFF, Mach-O, Amiga Hunk) accepting GNU ld/gold/lld/mold/ld64 command lines, also usable in-process
 - [rsasm](docs/rust/systems-toolchain.md#rsasm): zero-dependency multi-syntax assembler for ~20 CPU families, ELF/COFF/Mach-O/flat/Intel HEX output
 - [reticle](docs/rust/systems-toolchain.md#reticle): zero-dependency Verilog/VHDL compiler: simulation, synthesis, formal, timing, FPGA bitstreams, board programming, LSP
 - [univdreams](docs/rust/systems-toolchain.md#univdreams): single `univdreams` crate: decompiler/recompiler with byte-exact ELF/PE/Mach-O/NE round-trip (`ud` CLI), EVM decompile/recompile, emulator with sandboxed Win32 DLL and Linux ELF guests
-- [rsemu](docs/rust/systems-toolchain.md#rsemu): deterministic multi-machine emulator driven by .machine files, 10+ CPU cores, JITs, GDB stub, WASM
+- [rsemu](docs/rust/systems-toolchain.md#rsemu): deterministic multi-machine emulator driven by .machine files, 15+ CPU cores (incl. Xtensa, 65C816, SPC700), 90+ machine files incl. SNES, STM32/nRF52/RP2350 boards, BitBox02, ESP32, JITs, GDB stub, WASM
 - [algoc](docs/rust/systems-toolchain.md#algoc): transpiler from an algorithm DSL with endian-typed integers to JavaScript and Python
 - [lode](docs/rust/systems-toolchain.md#lode): Lode programming language compiler (Rust/Zig/Go-inspired, proven arithmetic, no runtime, LatticeFoundry back end; early, x86-64 Linux only)
 - [dlsym](docs/rust/systems-toolchain.md#dlsym): memory-safe dlopen/LoadLibrary with borrow-checked symbols, a library! binding macro, and dlsym-gen (C header to run-time-loaded Rust bindings)
-- [dldota](docs/rust/systems-toolchain.md#dldota): load system shared libraries from static or libc-free Linux x86_64 binaries by booting the system's own ld.so (Rust crate + static C library)
+- [dldota](docs/rust/systems-toolchain.md#dldota): load system shared libraries from static or libc-free Linux binaries (x86_64, aarch64, i686, armv7) by booting the system's own ld.so (Rust crate + static C library)
+- [oscall](docs/rust/systems-toolchain.md#oscall): zero-dependency no_std OS-services API (fs, mmap, io incl. io_uring/IOCP, net with own DNS client, poller, processes, threads) over raw Linux syscalls, macOS libSystem, Windows and WASI; works under fullrust
+- [cverif](docs/rust/systems-toolchain.md#cverif): translation validation for C compilers: proves per function that ARM Thumb (Cortex-M) machine code matches its C source, reports coverage, counterexamples and constant-time violations; zero deps CLI
+- [cverif-hww](docs/rust/systems-toolchain.md#cverif-hww): scripts and published results verifying vendor hardware-wallet firmware (Trezor, OneKey, KeepKey) against its source with cverif, after the vendor's reproducible build
 
 ## Rust: applications & engines
 
@@ -74,7 +79,7 @@ Before depending on a Rust crate, check its section for the exact crate name (it
 - [x11anywhere](docs/rust/apps-engines.md#x11anywhere): experimental portable X11 server with Windows, macOS and nested backends
 - [cterm](docs/rust/apps-engines.md#cterm): terminal emulator for AI coding tools; headless `ctermd` gRPC daemon to drive terminal sessions and read the screen
 - [cadlab](docs/rust/apps-engines.md#cadlab): headless electronics CAD for programs and AI agents (one command registry as Rust API, CLI and MCP server; parts/BOM, ERC, placement, autorouter, DRC, Gerber/drill/IPC-2581/STEP)
-- [guide](docs/rust/apps-engines.md#guide): deterministic place-and-route engine shared by PCBs and FPGAs (negotiated-congestion multi-net router, VTR import, KiCad-compatible clearance checks; pre-alpha, crates.io 0.0.1 core, PCB routing/placement on git)
+- [guide](docs/rust/apps-engines.md#guide): deterministic place-and-route engine shared by PCBs and FPGAs (negotiated-congestion multi-net router, VTR import, KiCad-compatible clearance checks; pre-alpha; PCB/FPGA routing and placement, DSN/SES, MAPF, ISPD global routing and the CLI all on crates.io)
 - [ems](docs/rust/apps-engines.md#ems): clean-room FDTD electromagnetic solver replacing openEMS (drop-in `ems` CLI, runs openEMS XML, ports/S-parameters, NF2FF, SAR; HDF5 via hdf5rs; early development)
 - [csx](docs/rust/apps-engines.md#csx): zero-dependency CSXCAD/openEMS-compatible geometry and material modeling (primitives, dispersive materials, meshing, XML, STL/PLY/VTK)
 - [nanami](docs/rust/apps-engines.md#nanami): physically based speech and singing synthesizer (simulated vocal tract) driven by LLM-friendly NML markup; research prototype
@@ -82,7 +87,7 @@ Before depending on a Rust crate, check its section for the exact crate name (it
 ## Rust: UI & hardware
 
 - [noroi](docs/rust/ui-hardware.md#noroi): curses-style terminal UI with zero crates.io dependencies, no_std core, widgets, mouse, true color
-- [stipple](docs/rust/ui-hardware.md#stipple): pre-alpha self-drawn cross-platform GUI toolkit (X11/Wayland/Win32/Cocoa/wasm), headless-drivable
+- [stipple](docs/rust/ui-hardware.md#stipple): pre-alpha self-drawn cross-platform GUI toolkit (X11/Wayland/Win32/Cocoa/Android/iOS/wasm, optional native controls and GPU renderers), headless-drivable
 - [ldtray](docs/rust/ui-hardware.md#ldtray): tray icon, menu and notifications loading GUI libraries at runtime, so headless hosts get an error instead of a link failure
 - [rawusb](docs/rust/ui-hardware.md#rawusb): dependency-free libusb replacement (usbfs/WinUSB/IOKit), sync/async transfers, hotplug, HID/MSC/serial/UVC helpers
 - [usbmagic](docs/rust/ui-hardware.md#usbmagic): library and CLI for the Cynthion USB instrument: USB 2.0 capture to pcap, FPGA flashing, USB-PD tools
@@ -91,31 +96,32 @@ Before depending on a Rust crate, check its section for the exact crate name (it
 
 ## Rust: AI tooling & databases
 
-- [atelier](docs/rust/ai-tools-databases.md#atelier): terminal AI coding agent for OpenAI-compatible APIs with confined tools, MCP client, sessions, headless --print mode
+- [atelier](docs/rust/ai-tools-databases.md#atelier): terminal AI coding agent for OpenAI-compatible APIs (also ChatGPT sign-in, a Claude Code front end, local models via oxinfer) with confined tools, MCP client and server, subagents, hooks, skills, ACP/JSON-RPC embedding, headless --print mode
 - [carl](docs/rust/ai-tools-databases.md#carl): local MCP server giving agents hands (formerly manu): Google account access (Gmail, Calendar, Drive, Slides, Meet), agent-to-agent messaging, self-updating daemon
 - [mcptk](docs/rust/ai-tools-databases.md#mcptk): build MCP servers in Rust over stdio, Streamable HTTP (OAuth) and WebSocket, with typed tools, tasks, Claude Code channels and MCP Apps
-- [oxinfer](docs/rust/ai-tools-databases.md#oxinfer): pure-Rust local inference (Gemma/Qwen/Llama/Mistral/DeepSeek LLMs, embeddings, Stable Diffusion/FLUX/Qwen-Image editing, Whisper, Orpheus TTS); SIMD CPU with Metal/CUDA/WebGPU detected at run time; CLI, Rust API, OpenAI-compatible `oxinfer serve`
+- [oxinfer](docs/rust/ai-tools-databases.md#oxinfer): pure-Rust local inference (Gemma/Qwen/Llama/Mistral/DeepSeek LLMs, embeddings, Stable Diffusion/FLUX/Qwen-Image editing, Whisper, Orpheus TTS, LTX/MiniMax video); SIMD CPU with Metal/CUDA/WebGPU detected at run time; CLI, Rust API, `oxinfer web` GUI, OpenAI- and Anthropic-compatible `oxinfer serve` with multi-machine clusters
 - [nixvm](docs/rust/ai-tools-databases.md#nixvm): Linux sandbox with no guest kernel (syscalls handled by its own Rust kernel); run untrusted commands without root or Docker
 - [graphitesql](docs/rust/ai-tools-databases.md#graphitesql): safe, zero-dependency, no_std SQLite reimplementation, file-format compatible, FTS5, WAL, C ABI, WASM
 - [pebbledb](docs/rust/ai-tools-databases.md#pebbledb): Rust port of CockroachDB's Pebble LSM key-value store, binary-compatible on disk
 
 ## Rust: blockchain & wallets
 
-- [tsslib-rs](docs/rust/blockchain.md#tsslib-rs): crate `tsslib`, no_std threshold signatures (FROST incl. secp256k1/Taproot, DKLs23 ECDSA, threshold ML-DSA, GG18); use >=0.2.17 (signing key-leak fix) and read the DKLs23 security caveats
-- [outscript-rs](docs/rust/blockchain.md#outscript-rs): crate `outscript`, no_std multi-chain addresses, scripts and tx build/sign (Bitcoin family, PSBT/Taproot, EVM, Solana, Tron, Cardano, Zcash incl. shielded, Monero, Zano)
+- [tsslib-rs](docs/rust/blockchain.md#tsslib-rs): crate `tsslib`, no_std threshold signatures (FROST incl. secp256k1/Taproot, DKLs23 ECDSA, threshold ML-DSA, GG18); use >=0.2.17 (signing key-leak fix; 0.2.18 adds audit hardening) and read the DKLs23 security caveats
+- [outscript-rs](docs/rust/blockchain.md#outscript-rs): crate `outscript`, no_std multi-chain addresses, scripts and tx build/sign (Bitcoin family, PSBT/Taproot, EVM, Solana, Tron, Cardano, Zcash incl. shielded, Monero, Zano; BIP-32/39, signed messages, script verification); since 0.4 JSON/serde needs the `serde` feature with default-features off
 - [ethrpc-rs](docs/rust/blockchain.md#ethrpc-rs): async EVM JSON-RPC client (Tokio or browser WASM) with ABI eth_call helpers
 - [erigon-seg](docs/rust/blockchain.md#erigon-seg): read, query, write and merge Erigon 3 snapshot files
-- [libwallet](docs/rust/blockchain.md#libwallet): TSS multi-chain wallet backend as C FFI/WASM library with Dart/Flutter client (non-commercial license)
+- [libwallet](docs/rust/blockchain.md#libwallet): TSS multi-chain (EVM/Bitcoin/Solana/Tron) wallet backend as C FFI/WASM library with Dart/Flutter client, hardware-wallet and recovery support (non-commercial license)
 - [chiefsplitter](docs/rust/blockchain.md#chiefsplitter): (now in TibaneLabs) Solana program splitting SOL/SPL fees among up to 10 recipients, with DEX auto-swap
 - [zanolib](docs/rust/blockchain.md#zanolib): ARCHIVED Zano wallet library; new code should use outscript's `zano` module
 - [evmabiless](docs/rust/blockchain.md#evmabiless): no_std, no-alloc recovery of an EVM contract's ABI from bytecode, plus calldata decoding
-- [lsdk](docs/rust/blockchain.md#lsdk): BOLOS hardware-wallet SDK, CLI and WebHID console: offline/HSM genuine check, app/firmware management, custom-CA sideloading, EVM/PSBT/Solana signing (HW.1 support on git master)
+- [lsdk](docs/rust/blockchain.md#lsdk): BOLOS hardware-wallet SDK, CLI and WebHID console: offline/HSM genuine check, app/firmware management, custom-CA sideloading, EVM/PSBT/Solana signing, HW.1/legacy Nano, Speculos TCP transport
+- [wltemu](docs/rust/blockchain.md#wltemu): board-level hardware-wallet emulator on rsemu running stock Coldcard/Trezor/OneKey firmware (Trezor One and T drivable), firmware fetcher, scenario runner, trezorlib/ckcc bridges, wasm web UI; git only
 - [btcwallet](docs/rust/blockchain.md#btcwallet): read-only CLI inspector for legacy BDB 4.8 wallet.dat files (no libdb, never prints private keys, optional online balance), git only
 
 ## Rust: media (OxideAV)
 
 - [OxideAV architecture](docs/rust/oxideav.md#architecture): pure-Rust FFmpeg-like media framework: core types, traits and registries, ~130 codec/container/filter crates
 - [oxideav CLI](docs/rust/oxideav.md#cli-oxideav): `oxideav` probe/remux/transcode/convert/run and the `oxideplay` player
-- [Depending on OxideAV](docs/rust/oxideav.md#depending-on-it): oxideav-meta aggregator and individual crates (crates.io `oxideav-meta` 0.0.3 registers everything; enable the features you need)
+- [Depending on OxideAV](docs/rust/oxideav.md#depending-on-it): oxideav-meta aggregator and individual crates (crates.io `oxideav-meta` 0.0.4 registers everything; enable the features you need)
 - [Format support](docs/rust/oxideav.md#format-support): per-format decode/encode status for video, audio, image, container, subtitle and 3D (STL/OBJ/glTF/USDZ/FBX/IFC/STEP/VRML/X3D) crates, plus CPU/GPU scene renderers
 - [oxideav-image](docs/rust/oxideav.md#oxideav-image-one-entry-point-for-every-registered-image-format): OxideAV image gateway: open/decode/convert/save any registered image format or sequence, raw RGB/RGBA in and out

@@ -1,6 +1,6 @@
 # UI & Hardware
 
-Crates for talking to people (terminals, windows, tray icons) and to USB devices, all written with few or no third-party crates. **`noroi`** is a curses-style terminal UI with zero crates.io dependencies. **`stipple`** is a self-drawn, cross-platform GUI toolkit that renders through the pure-Rust `oxideav` media stack. **`ldtray`** puts an icon in the system tray and loads every OS GUI library at runtime, so a headless daemon still links and runs. On the hardware side, **`rawusb`** is a libusb replacement with no dependencies, and several tools build on it: **`usbmagic`** drives USB test instruments (starting with the Great Scott Gadgets Cynthion), **`visgrok`** is a driver, protocol analyzer and TUI/web UI for Sipeed SLogic logic analyzers, **`scopecap`** drives a ToupTek USB3 microscope camera for live mosaic stitching, and [`lsdk`](blockchain.md#lsdk) uses rawusb as its Linux usbfs fallback for BOLOS hardware wallets.
+Crates for talking to people (terminals, windows, tray icons) and to USB devices, all written with few or no third-party crates. **`noroi`** is a curses-style terminal UI with zero crates.io dependencies. **`stipple`** is a self-drawn, cross-platform GUI toolkit (desktop, mobile and web) that renders through the pure-Rust `oxideav` media stack. **`ldtray`** puts an icon in the system tray and loads every OS GUI library at runtime, so a headless daemon still links and runs. On the hardware side, **`rawusb`** is a libusb replacement with no dependencies, and several tools build on it: **`usbmagic`** drives USB test instruments (starting with the Great Scott Gadgets Cynthion), **`visgrok`** is a driver, protocol analyzer and TUI/web UI for Sipeed SLogic logic analyzers, **`scopecap`** drives a ToupTek USB3 microscope camera for live mosaic stitching, and [`lsdk`](blockchain.md#lsdk) uses rawusb as its Linux usbfs fallback for BOLOS hardware wallets.
 
 ## Quick pick
 | Need | Use |
@@ -80,53 +80,38 @@ fn main() -> std::io::Result<()> {
 
 ## stipple
 
-**Repo:** https://github.com/KarpelesLab/stipple · **Crate:** `stipple` umbrella plus a workspace of `stipple-*` crates (crates.io `0.0.1`, the same code as master at the time of release; master keeps moving) · **License:** MIT · **Status:** pre-alpha. APIs are unstable.
+**Repo:** https://github.com/KarpelesLab/stipple · **Crate:** `stipple` (a single crate since 0.0.2; the old `stipple-*` workspace crates were merged into modules. crates.io `0.0.10`, and master keeps moving) · **License:** MIT · **Status:** pre-alpha. APIs are unstable.
 
-A cross-platform, **self-drawn**, fully themeable GUI toolkit. Every platform renders pixel-identical output through a CPU rasterizer. It has native backends that it writes itself for X11, Wayland, Win32 and Cocoa, plus a web target (wasm + `<canvas>`, without wasm-bindgen). It uses **no** winit, wgpu, taffy, lyon, GTK or Qt. The only heavy dependency it accepts is the pure-Rust `oxideav` stack (scene graph, rasterizer, font shaping, image and SVG). MSRV is 1.88 (edition 2024).
+A cross-platform, **self-drawn**, fully themeable GUI toolkit. Under its own themes every platform renders pixel-identical output; under `Theme::native()` it hosts real OS controls (Win32, AppKit, UIKit) instead. It has native backends that it writes itself for X11, Wayland, Win32, Cocoa, Android and iOS, plus a web target (wasm + `<canvas>`, without wasm-bindgen). It draws on a CPU rasterizer, with GPU renderers (Vulkan, GLES, Direct3D 11, Metal) behind cargo features, and GPU is the default on macOS and X11. It uses **no** winit, wgpu, taffy, lyon, GTK or Qt. The only heavy dependency it accepts is the pure-Rust `oxideav` stack (scene graph, rasterizer, font shaping, image and SVG). MSRV is 1.95 (edition 2024; it was 1.88 before 0.0.8).
 
 **Use it when:**
 - You want a native window GUI with a small, auditable dependency tree and one consistent theme on every OS.
 - You want headless-testable UI. `App` has `render_once()`, `click_at(pos)`, `type_text(..)`, `press_key(..)`, `focus_next()` and `accessibility_tree()`, so an agent can drive and screenshot a UI without a display.
 
 **Don't use it when / limits:**
-- You need a stable API or a mature widget set. It has about 12 widgets.
-- You need mobile targets (Android/iOS are roadmap items with demo stubs) or GPU rendering. GPU is experimental: `stipple-gpu` is an EGL + GLES2 blitter.
+- You need a stable API. Breaking changes land in most 0.0.x releases (see CHANGELOG "Changed (breaking)"). The widget set grows quickly: it now includes a combo box, tables, `virtual_list`, `text_view` and a rich text editor.
+- You need production-grade mobile or GPU support. Android and iOS backends exist, and `cargo stipple` packages and signs apps, but they are pre-alpha. The GPU backends (`gl`, `vk`, `d3d`, `mtl` features) are new.
 
 **Add it:**
 ```toml
 [dependencies]
-stipple = "0.0.1"            # or the latest: { git = "https://github.com/KarpelesLab/stipple" }
+stipple = "0.0.10"           # or the latest: { git = "https://github.com/KarpelesLab/stipple" }
 ```
 
-**Workspace crates:**
+**Modules** (one crate since 0.0.2): `core` (View, element IR, layout/paint passes, state, events), `widgets`, `style` (`Theme`: `light()`, `dark()`, `native()`, accent, high contrast), `layout`, `render` (scene → oxideav raster), `platform` (per-OS windowing, input, IME, clipboard, secure storage, network status, URL handling), `anim`, `geometry`, `gpu` (features `gl`/`vk`/`d3d`/`mtl`), `audio` (feature `audio` for compressed decoders), `video` (feature `video`), `camera`, `game`, `locale`.
 
-| Crate | Role |
-|---|---|
-| `stipple` | Umbrella: `App` builder, `prelude`, re-exports |
-| `stipple-core` | `View` trait, element IR, layout and paint passes, state and events |
-| `stipple-widgets` | Standard self-drawn widgets |
-| `stipple-style` | Design tokens and `Theme` (`light()`, `dark()`, `with_accent`, `high_contrast`) |
-| `stipple-layout` | Flex/box layout solver |
-| `stipple-render` | Scene to oxideav raster to `Surface` |
-| `stipple-platform` | Per-OS windowing, input, IME, clipboard, vsync (the only crate with per-OS code) |
-| `stipple-anim` | Easing, tweens, springs |
-| `stipple-geometry` | `Point`, `Size`, `Rect`, `Affine` in logical pixels |
-| `stipple-gpu` | Experimental EGL/GLES2 present path |
-| `stipple-web` | wasm target that exposes an RGBA framebuffer for a canvas |
-
-**Example** (the README's counter, which compiles against the current API; the view function takes `(&State, &mut Cx<State>)` and returns an `Element`):
+**Example** (the README's counter, compiled against crates.io 0.0.10. Widgets take `cx` first and read the theme from it, a change made in 0.0.6):
 ```rust
 use stipple::prelude::*;
 
 struct Counter { n: i64 }
 
 fn view(state: &Counter, cx: &mut Cx<Counter>) -> Element {
-    let theme = *cx.theme();
     column(vec![
-        heading(&theme, format!("{}", state.n)),
+        heading(cx, format!("{}", state.n)),
         row(vec![
-            button_labeled(&theme, "−").on_tap(cx, |s: &mut Counter| s.n -= 1),
-            button_labeled(&theme, "+").on_tap(cx, |s: &mut Counter| s.n += 1),
+            button(cx, "−").on_tap(cx, |s| s.n -= 1),
+            button(cx, "+").on_tap(cx, |s| s.n += 1),
         ])
         .gap(8.0),
     ])
@@ -135,18 +120,17 @@ fn view(state: &Counter, cx: &mut Cx<Counter>) -> Element {
 }
 
 fn main() {
-    let mut app = App::new(Counter { n: 0 }, view)
+    App::new(Counter { n: 0 }, view)
         .title("Counter")
-        .theme(Theme::dark());
-    if let Some(font) = Font::system_default() {
-        app = app.font(font);
-    }
-    app.run(); // native window, or a one-shot headless render with no display
+        .theme(Theme::dark())
+        .run();
 }
 ```
 
 **Gotchas:**
-- Examples run with `cargo run -p <name>`, for example `window`, `clickdemo`, `textinput`, `themegallery`, `calculator` or `tabsdemo`.
+- Examples run with `cargo run --example <name>`, for example `window`, `clickdemo`, `calculator`, `widgetsdemo`, `richeditor` or `mediabrowser`.
+- `cargo install stipple` also installs `cargo stipple`, the packager for Android, iOS, macOS and Linux apps.
+- Code written for 0.0.1 does not compile on current versions: `heading(&theme, ..)` / `button_labeled(&theme, ..)` became `heading(cx, ..)` / `button(cx, ..)`.
 
 ## ldtray
 
@@ -315,11 +299,11 @@ fn main() -> usbmagic::Result<()> {
 
 ## visgrok
 
-**Repo:** https://github.com/KarpelesLab/visgrok · **Crate:** `visgrok` library + `visgrok` CLI (crates.io `0.1.2`) · **License:** MIT · **MSRV:** 1.89 · **Status:** usable, actively developed.
+**Repo:** https://github.com/KarpelesLab/visgrok · **Crate:** `visgrok` library + `visgrok` CLI (crates.io `0.1.3`) · **License:** MIT · **MSRV:** 1.89 · **Status:** usable, actively developed.
 
 A from-scratch driver and analyzer for **Sipeed SLogic logic analyzers** (SLogic16 U3, SLogic32 U3, SLogic Combo 8), built on `rawusb`, with no sigrok or vendor library. It streams continuously to disk in its own compressed `.vgk` format (typically 30x to 25 000x smaller than raw, compressed with `compcol`), decodes protocols in real time, and has a terminal UI (ratatui), a web UI, and one-shot JSON query commands meant for scripts and agents. It reads and writes sigrok `.sr` sessions (PulseView), `.vcd` and raw `.bin`.
 
-Decoders: UART (automatic baud detection that follows rate changes), SPI (including SSD1306 OLED framebuffers rendered to PNG), I2C, native SD card bus (commands, CRC7/CRC16, data blocks), ISO 7816 smart cards (ATR, PPS, T=1), and Ledger's secure-element/MCU link (SEPROXYHAL packets, reassembled APDUs). Roles can be auto-detected (`--auto`).
+Decoders: UART (automatic baud detection that follows rate changes), SPI (including SSD1306 OLED framebuffers rendered to PNG), I2C, native SD card bus (commands, CRC7/CRC16, data blocks), ISO 7816 smart cards (ATR, PPS, T=1), and Ledger's secure-element/MCU link (SEPROXYHAL packets, reassembled APDUs; since 0.1.3 also the Nano S's 3 Mbaud link, with the BAGL screens the SE draws rendered as frames: live view and `visgrok screens`). Roles can be auto-detected (`--auto`).
 
 **Use it when:**
 - An agent has to read a hardware bus: record with a SLogic and then ask questions of the capture as JSON.
@@ -333,7 +317,7 @@ Decoders: UART (automatic baud detection that follows rate changes), SPI (includ
 
 **Install / run:**
 ```sh
-cargo install visgrok                                      # 0.1.2; or: cargo install --git https://github.com/KarpelesLab/visgrok
+cargo install visgrok                                      # 0.1.3; or: cargo install --git https://github.com/KarpelesLab/visgrok
 visgrok --list
 visgrok -c 16 -t 1.65 -o capture.vgk --auto                # record 16 channels at 200 MHz, 1.65 V threshold, auto roles
 visgrok -i capture.vgk --headless --auto                   # replay through the analyzers
