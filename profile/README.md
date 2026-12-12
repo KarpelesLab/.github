@@ -1,8 +1,14 @@
-# Karpeles Lab Inc.
+# Karpelès Lab — From silicon to software
 
-**IT Development & R&D based in Tokyo, Japan**
+We develop open, independently verifiable computing technologies, spanning circuit design, hardware description, operating systems, compilers, cryptography, networking and application engines.
 
-We develop and maintain a wide range of open-source tools and libraries, with new work in **Rust** and our long-standing **Go** libraries still maintained. Our focus is cryptography, networking, language runtimes, toolchains, media and system-level utilities, usually as pure, dependency-free implementations (no C, no FFI, no CGO).
+Our projects share a common philosophy: computing systems should be understandable, reproducible and auditable at every layer.
+
+Rather than building a single monolithic platform, we develop independent, reusable components that work on their own or together. Wherever practical we implement technologies directly from their specifications, mostly in pure Rust, without opaque dependencies or proprietary tooling: a TLS/QUIC stack, a JavaScript engine and browser, an OS kernel, a compiler back end, assembler and linker, an HDL compiler, a media framework, and open-hardware boards.
+
+Verification is part of the work, not an afterthought: we prove that compiled firmware matches its C source, check enclave attestation offline, and audit the hardware wallets people trust with their keys.
+
+**Build independently. Verify everything. Share openly.**
 
 [![Website](https://img.shields.io/badge/Website-klb.jp-blue)](https://klb.jp)
 [![OxideAV](https://img.shields.io/badge/GitHub-OxideAV-orange)](https://github.com/OxideAV)
@@ -17,6 +23,8 @@ We develop and maintain a wide range of open-source tools and libraries, with ne
 
 | Project | Description | Stars |
 |---------|-------------|-------|
+| [cverif](https://github.com/KarpelesLab/cverif) | Proves that compiled machine code matches its C source (translation validation), with coverage and constant-time checks | ![Stars](https://img.shields.io/github/stars/KarpelesLab/cverif) |
+| [reticle](https://github.com/KarpelesLab/reticle) | VHDL and Verilog compiler from scratch in Rust: simulation, synthesis, formal verification, FPGA place-and-route and programming | ![Stars](https://img.shields.io/github/stars/KarpelesLab/reticle) |
 | [goro](https://github.com/KarpelesLab/goro) | PHP interpreter implemented in Go | ![Stars](https://img.shields.io/github/stars/KarpelesLab/goro) |
 | [teamclaude](https://github.com/KarpelesLab/teamclaude) | Multi-account Claude proxy with quota-based rotation | ![Stars](https://img.shields.io/github/stars/KarpelesLab/teamclaude) |
 | [usdpython](https://github.com/KarpelesLab/usdpython) | Apple's usdzconvert and USD-related tools | ![Stars](https://img.shields.io/github/stars/KarpelesLab/usdpython) |
